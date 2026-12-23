@@ -14,5 +14,12 @@ it.each([[[1, 52, 36]], [[5, 59, 3]], ['halt'], ['clap'], ['table'], ['pray'], [
     for (const i of S) { const q = i * 3, D = Math.hypot(X[q] - 2 * a[q] + b[q], X[q + 1] - 2 * a[q + 1] + b[q + 1], X[q + 2] - 2 * a[q + 2] + b[q + 2]); if (hold && f > hold + 72 && f < hold + 118) w[i] = Math.max(w[i], D); if (f > back + 96 && X0[q + 1] > 0) settle = Math.max(settle, D); if (f % 3 === 0 && bodyDist(cs, X[q], X[q + 1], X[q + 2], (z) => z === (d.uv[i * 2] < 0 ? 2 : 3)) < -0.018) k++; } inn = Math.max(inn, k / S.length); [a, b] = [b, a]; a.set(X); });
   shake = [...w].sort((x, y) => y - x)[Math.floor(S.length * 0.01)]; for (const i of S) if (X0[i * 3 + 1] > 0) bare = Math.max(bare, Math.hypot(X[i * 3] - X0[i * 3], X[i * 3 + 1] - X0[i * 3 + 1], X[i * 3 + 2] - X0[i * 3 + 2]));
   if (process.env.SLEEVE_LOG) appendFileSync(process.env.SLEEVE_LOG, `${what}: 스스로 움직인 거리 최대 ${(own * 100).toFixed(1)}cm, 멈춘 자세에서 떨림(상위 1%) ${(shake * 1000).toFixed(1)}mm, 돌아와서 떨림(보이는 곳) ${(settle * 1000).toFixed(1)}mm, 기본 주름과의 차이 ${(bare * 1000).toFixed(0)}mm, 파고든 점 ${(inn * 100).toFixed(2)}%\n`);
-  expect(own).toBeGreaterThan(0.08); expect(shake).toBeLessThan(0.003); expect(settle).toBeLessThan(0.003); expect(bare).toBeLessThan(0.03); expect(inn).toBeLessThan(0.01);
+  expect(own).toBeGreaterThan(0.08); expect(shake).toBeLessThan(0.0008); expect(settle).toBeLessThan(0.0008); expect(bare).toBeLessThan(0.03); expect(inn).toBeLessThan(0.01);
+}, 60000);
+/** 손이 조금씩 움직이는 진짜 몸짓에서도 옷이 부르르 떨지 않는가: 이웃한 세 장면에서 갔다가 되돌아온 거리의 평균 */
+it.each(['invite', 'crystal', 'table', 'pray', 'loom'] as GestureName[])('%s: 손짓이 이어지는 동안 옷이 떨리지 않는다', (g) => {
+  const A = new KingActor(), P: Pose[] = []; for (let i = 0; i < 6; i++) P.push(A.step(i / 24, 1 / 24).pose); A.gesture(g); for (let i = 0; i < 200; i++) P.push(A.step(1 + i / 24, 1 / 24).pose);
+  const L = new LiveCloth(d), out = new ArrayBuffer(L.n * 36), X = new Float32Array(out, 0, L.n * 3), F = new Float32Array(L.n); let last = P[0], a = X.slice(), b = X.slice(), N = 0;
+  P.forEach((p, f) => { L.tick(last, p, 1 + f / 24, 0, 0, out); last = p; if (f > 60) { N++; for (let i = 0; i < L.n; i++) if (X[i * 3 + 1] > 0) { const q = i * 3; F[i] += Math.hypot(X[q] - 2 * a[q] + b[q], X[q + 1] - 2 * a[q + 1] + b[q + 1], X[q + 2] - 2 * a[q + 2] + b[q + 2]); } } [a, b] = [b, a]; a.set(X); });
+  expect(Math.max(...F) / N).toBeLessThan(0.0018);
 }, 60000);

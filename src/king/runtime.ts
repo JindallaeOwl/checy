@@ -55,6 +55,12 @@ export class LiveCloth {
         const q = i * 3, rest = (a * s0 * s0 + b * s1 * s1) / (a + b), dx = x[q] - r[q] - 2 * prev[q] + old[q], dy = x[q + 1] - r[q + 1] - 2 * prev[q + 1] + old[q + 1], dz = x[q + 2] - r[q + 2] - 2 * prev[q + 2] + old[q + 2]; buzz[i] += (Math.sqrt(dx * dx + dy * dy + dz * dz) - buzz[i]) * 0.03; if (rest > 0.8 && buzz[i] > 0.0005) grip[i] = Math.min(0.8, grip[i] + 0.004); else if (rest < 0.5) grip[i] *= 0.9;
         const g = Math.max(Math.min(0.85, this.hold[i] + 0.35) * (1 - tie), grip[i]) * rest; let l = 0; for (let e = 0; e < 3; e++) { const d = x[q + e] - r[q + e]; own[q + e] += (d - own[q + e]) * 0.02; x[q + e] += (own[q + e] - d) * g; l += (x[q + e] - r[q + e]) ** 2; }
         for (let e = 0; e < 3; e++) { old[q + e] = prev[q + e]; prev[q + e] = x[q + e] - r[q + e]; } l = Math.sqrt(l); if (l > FAR && tie < 0.999) { const z = (1 - (FAR + FAR * (1 - Math.exp((FAR - l) / FAR))) / l) * open; for (let e = 0; e < 3; e++) x[q + e] += (r[q + e] - x[q + e]) * z; } } } }
+  /** 몸을 따라 옮겨진 자리에서 천이 벗어난 만큼만 거른다. 방향이 계속 뒤집히는 떨림은 평균 속도가 0 에 가까워 눌리고, 한쪽으로 흐르는 움직임은 그대로 지나간다 */
+  private seen: Float32Array | null = null; private raw = new Float32Array(0); private vel = new Float32Array(0);
+  private steady(P: Float32Array, at: Float32Array) {
+    const m = P.length; if (!this.seen) { this.seen = new Float32Array(m); this.raw = new Float32Array(m); this.vel = new Float32Array(m); for (let q = 0; q < m; q++) this.seen[q] = this.raw[q] = P[q] - at[q]; return; }
+    const { seen: S, raw: R, vel: V } = this; for (let q = 0; q < m; q += 3) { const a = P[q] - at[q], b = P[q + 1] - at[q + 1], c = P[q + 2] - at[q + 2], u = (V[q] += (a - R[q] - V[q]) * 0.3), v = (V[q + 1] += (b - R[q + 1] - V[q + 1]) * 0.3), w = (V[q + 2] += (c - R[q + 2] - V[q + 2]) * 0.3); R[q] = a; R[q + 1] = b; R[q + 2] = c;
+      const k = Math.min(1, 0.12 + Math.sqrt(u * u + v * v + w * w) * 80); P[q] = at[q] + (S[q] += (a - S[q]) * k); P[q + 1] = at[q + 1] + (S[q + 1] += (b - S[q + 1]) * k); P[q + 2] = at[q + 2] + (S[q + 2] += (c - S[q + 2]) * k); } }
   /** 풀린 소매는 성긴 천의 각을 고운 천 위에서 펴고, 기본 자세에 맞춰 구운 잔주름은 덜어 낸다. 그래야 비단처럼 흐른다 */
   private flowI = new Uint32Array(0); private flowW = new Float32Array(0); private flowN = new Uint32Array(0); private flowO = new Uint32Array(0); private flowT = new Float32Array(0);
   private flow(P: Float32Array) {
@@ -77,6 +83,7 @@ export class LiveCloth {
     const { n, wi, ww } = this, c0 = this.now, x = this.c.x, T = this.d.tri, w2 = this.d.warp, rest = this.fine; skin(this.mats, this.wf, this.rest, rest);
     for (let i = 0; i < n; i++) { let a = 0, b = 0, c = 0; for (let k = i * 4; k < i * 4 + 4; k++) { const j = wi[k] * 3, w = ww[k]; a += (x[j] - c0[j]) * w; b += (x[j + 1] - c0[j + 1]) * w; c += (x[j + 2] - c0[j + 2]) * w; } P[i * 3] = rest[i * 3] + a; P[i * 3 + 1] = rest[i * 3 + 1] + b; P[i * 3 + 2] = rest[i * 3 + 2] + c; }
     if (this.free[0] + this.free[1] > 0.01) this.flow(P);
+    this.steady(P, rest);
     // 마지막 안전장치: 아주 빠른 동작에서도 팔 안으로 들어간 점은 팔 겉으로 밀어낸다
     if (this.arms.length) for (let i = 0; i < n; i++) { const u = this.d.uv[i * 2]; if (this.d.panel[i] >> 2 !== 1 || Math.abs(u) < 9000) continue; const s = u < 0 ? 2 : 3; for (const q of this.arms) { if (q.part !== s) continue; const h = hit(q, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), e = -0.010 - h[0]; if (e > 0) { P[i * 3] += h[1] * e; P[i * 3 + 1] += h[2] * e; P[i * 3 + 2] += h[3] * e; } } }
     meshNormals(P, N, T); for (let i = 0; i < n; i++) { const a = w2[i * 2] * 3, b = w2[i * 2 + 1] * 3; W[i * 3] = P[b] - P[a]; W[i * 3 + 1] = P[b + 1] - P[a + 1]; W[i * 3 + 2] = P[b + 2] - P[a + 2]; }

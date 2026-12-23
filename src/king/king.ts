@@ -47,7 +47,9 @@ export class King {
     const cloth = new THREE.Mesh(g, new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...lights, tBand: { value: bandTexture() }, tChest: { value: chestTexture() } },
       vertexShader: `in vec3 warp; in vec2 puv; in float ao,panel; out vec3 vP,vN,vT; out vec2 vU; out float vA; flat out int vG; out float vF;
-        void main(){ vP=position; vN=normal; vT=warp; vU=puv; vA=ao; int k=int(panel+.5); vG=k/4; vF=float(k%4)-1.; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+        void main(){ vP=position; vN=normal; vT=warp; vU=puv; vA=ao; int k=int(panel+.5); vG=k/4; vF=float(k%4)-1.; vec4 v=viewMatrix*vec4(position,1.); gl_Position=projectionMatrix*v;
+          // 어깨를 덮은 두건 자락은 늘 겉옷 위에 있다. 팔을 내밀어 천이 겹쳐도 소매가 뚫고 나와 보이지 않게 깊이만 살짝 앞으로 둔다
+          if(vG==2){ float b=.05*smoothstep(.34,.44,abs(puv.x)); vec4 q=projectionMatrix*vec4(v.xyz*(1.-b/length(v.xyz)),1.); gl_Position.z=q.z/q.w*gl_Position.w; } }`,
       fragmentShader: GOUT + CLOTH_LIGHT + /* glsl */ `
         in vec3 vP,vN,vT; in vec2 vU; in float vA; flat in int vG; in float vF; uniform sampler2D tBand,tChest;
         float edgeU(float v){ float t=clamp(v/.17,0.,1.); return .082+.068*t*t*(3.-2.*t)+.018*max(0.,v-.17); }
