@@ -56,7 +56,7 @@ function start() {
   canvas.addEventListener('pointerdown', (e) => {
     if (ptr) return; ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, game: false }; prefs.close();
     try { canvas.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트에는 포인터가 없다 */ }
-    sound.start(); if (begun) ptr.game = game.down(e.clientX, e.clientY);
+    sound.start(); if (begun) ptr.game = game.down(e.clientX, e.clientY, e.pointerType === 'touch');
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!ptr || e.pointerId !== ptr.id || !begun) return; if (ptr.game) { game.move(e.clientX, e.clientY); return; }
