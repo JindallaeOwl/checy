@@ -129,6 +129,7 @@ export class Pipeline {
   setDitherAnchors(a: THREE.Quaternion, b: THREE.Quaternion) { this.refs[0].copy(a); this.refs[1].copy(b); }
 
   resize(res: Res) {
+    const o = this.res; if (this.rt && o.w === res.w && o.h === res.h && o.cssW === res.cssW && o.cssH === res.cssH) return; // 같은 크기면 다시 만들지 않는다
     this.res = res; this.rt?.dispose();
     const depth = new THREE.DepthTexture(res.w, res.h, THREE.UnsignedIntType);
     this.rt = new THREE.WebGLRenderTarget(res.w, res.h, { count: 2, depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.UnsignedByteType });

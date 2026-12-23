@@ -57,7 +57,7 @@ export class Dev {
   private into: HTMLElement = document.createElement('header');
   private build() {
     this.el.append(this.into); this.into.append(this.info); // 시간은 아래로 내려도 늘 보인다
-    this.row(SPEEDS.map((k) => [k === 1 ? '보통' : `${k}배`, () => { this.speed = k; this.paused = false; }, () => !this.paused && this.speed === k])); this.row([['멈춤 (P)', () => this.pause(), () => this.paused], ['한 장면 (.)', () => this.step()], ['다시 (R)', () => this.last?.()], ['반복', () => { this.loop = !this.loop; }, () => this.loop]]);
+    this.row(SPEEDS.map((k) => [k === 1 ? '보통' : `${k}배`, () => { this.speed = k; this.paused = false; }, () => !this.paused && this.speed === k])); this.row([['멈춤 (P)', () => this.pause(), () => this.paused], ['한 장면 (.)', () => this.step()], ['다시 (R)', () => this.last?.()], ['반복', () => { this.loop = !this.loop; }, () => this.loop], ['닫기', () => this.toggle()]]);
     this.into = this.el; this.head('시점'); this.row(VIEWS.map(([v, t]) => [t, () => this.look(v), () => this.view === v]));
     this.head('왕의 자세'); this.row(POSES.map(([g, t]) => [t, () => this.gesture(g, t), () => (this.name === '' || this.name === t) && this.game.actor.posing === g])); this.row([['눈빛', () => { this.glare = !this.glare; if (!this.game.inLab) this.game.lab(); }, () => this.glare]]);
     this.head('누가 움직이나'); this.row([['왕', () => { this.side = -1; }, () => this.side < 0], ['나', () => { this.side = 1; }, () => this.side > 0]]);

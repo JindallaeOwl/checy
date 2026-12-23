@@ -8,10 +8,11 @@ import { makeTrees } from './scene/trees';
 import { Snowfall } from './scene/snowfall';
 import { BOARD_TOP, FRAME } from './scene/table';
 import { makeProps } from './scene/props';
-import { loadBlobs, loadModels } from './model/store';
+import { loadBlobs, loadModels, loadShades } from './model/store';
 import { KING } from './generated/king';
 import { King } from './king/king';
 import { MODELS } from './generated/models';
+import { SHADES } from './generated/shade';
 import { CameraRig, quatOf } from './camera/rig';
 import { makePieces } from './scene/pieces';
 import { makeThings } from './scene/things';
@@ -33,14 +34,15 @@ function start() {
   for (const [o, k] of [[table, 5], [board, 5], [drifts, 5], [king.group, 10]] as const) o.traverse((m) => { if ((m as THREE.Mesh).isMesh && !m.renderOrder) m.renderOrder = k; });
   mine.setLit(true, true);
 
+  let laid = '';
   const layout = () => {
-    const w = innerWidth, h = innerHeight; if (!w || !h) return;
+    const w = innerWidth, h = innerHeight, key = [w, h, devicePixelRatio, prefs.v.fine].join(); if (!w || !h || key === laid) return; laid = key; // 폰은 크기가 그대로여도 주소창 때문에 알려 온다
     const res = pickResolution(w, h, devicePixelRatio || 1, 600, prefs.v.fine ? 0 : 1);
     pipe.resize(res); rig.resize(res.w / res.h); game.spells.layout(res.w >= res.h); caption.layout(res.cssW / res.w, w, res.w < res.h ? h * 0.035 : 14);
     if (res.w < res.h) mine.group.position.set(-0.128, 0, 0.445); else mine.group.position.set(-0.37, 0, 0.2); // 가로 화면에선 보드 앞이 잘리므로 옆자리로
     pipe.setDitherAnchors(quatOf(rig.poses.seat), quatOf(rig.poses.board));
   };
-  const sound = new Sound(), prefs = new Prefs((k) => { if (k === 'sound') sound.mute(prefs.v.sound); if (k === 'vibrate') { sound.vibrate = prefs.v.vibrate; if (prefs.v.vibrate) sound.buzz(20); } if (k === 'shake') game.fx.shakeOn = prefs.v.shake; if (k === 'fine') layout(); });
+  const sound = new Sound(), prefs = new Prefs((k) => { if (k === 'sound') sound.mute(prefs.v.sound); if (k === 'vibrate') { sound.vibrate = prefs.v.vibrate; if (prefs.v.vibrate) sound.buzz(20); } if (k === 'shake') game.fx.shakeOn = prefs.v.shake; if (k === 'fine') layout(); }, () => dev.toggle());
   const caption = new Caption(), candles = (m: boolean) => { mine.setLit(m); theirs.setLit(!m); };
   const game = new Game(makePieces(), makeThings(), rig, king, { sound, flash: () => prefs.v.shake, say: (t) => caption.show(t), mirror: (eye, at, fov) => pipe.mirror(scene, eye, at, fov) }, candles); scene.add(game.root);
   sound.on = prefs.v.sound; sound.vibrate = prefs.v.vibrate; game.fx.shakeOn = prefs.v.shake;
@@ -94,6 +96,7 @@ function start() {
     rig.update(time, real); dev.frame(wall, dt);
     snow.update(dt * (1 - 0.92 * game.still) * (1 - game.spells.frozen), storm, pipe.res.h);
     const fl = king.update(time, dt, storm);
+    pipe.shadows[1].late = king.slow;
     glow(0, mine.flamePos, mine.update(time, dt, storm) * 1.05, 0.13); glow(1, theirs.flamePos, theirs.update(time, dt, storm) * 1.05, 0.13);
     glow(2, king.firePos, fl * 1.25, 0.42); glow(3, king.gemPos, king.gemGlow * 0.55, 0.11); glow(4, game.spells.fireP, game.spells.fire * 1.1, 0.15);
     const su = (sky.material as THREE.ShaderMaterial).uniforms;
@@ -116,6 +119,6 @@ function start() {
   };
 }
 const soft = (x: number, m: number) => m * Math.tanh(x / m);
-loadModels(MODELS).catch((e) => console.warn('미리 구운 모델을 못 읽어 직접 굽는다', e)).then(() => loadBlobs(KING)).then(start).catch((e) => {
+loadModels(MODELS).then(() => loadShades(SHADES)).catch((e) => console.warn('미리 구운 모델을 못 읽어 직접 굽는다', e)).then(() => loadBlobs(KING)).then(start).catch((e) => {
   console.error(e); canvas.style.display = 'none'; (document.getElementById('fail') as HTMLElement).style.display = 'grid';
 });

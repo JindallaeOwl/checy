@@ -29,6 +29,7 @@ float clothTone(vec3 p,vec3 n,vec3 g,vec3 T,vec3 e,float ao,float sheen){
   vec3 f=uFireP-p; float r2=dot(f,f); v+=uFireI*.85*max(dot(n,f*inversesqrt(r2)),0.)/(1.+r2*3.)*a*(1.-smoothstep(4.2,4.9,v));
   return v; }`;
 
+/** 탁자의 왕 쪽 끝. 팔 그림자가 여기까지 오지 않으면 탁자 그림자를 다시 그리지 않는다 */ const TABLE_BACK = -0.507;
 export class King {
   /** 매 24분의 1초마다 무엇을 할지 묻는다 */ act: (t: number, dt: number) => Act = idleAct; calm = 0; readonly arms: [Arm, Arm]; private pending: Act | null = null; private local: LiveCloth | null = null; private lastPose: Pose = BASE; private spare = new ArrayBuffer(0); private data: KingData;
   readonly group = new THREE.Group(); private head = new THREE.Group(); private chest = new THREE.Group();
@@ -117,7 +118,8 @@ export class King {
     try { this.w = new ClothWorker(); this.w.onmessage = (ev) => this.receive(ev.data); this.w.onerror = (er) => { console.warn('천 워커를 못 켜서 여기서 푼다', er.message); this.fallback(); }; this.w.postMessage({ init: d }); } catch (er) { console.warn(er); this.fallback(); }
   }
   private fallback() { this.w = null; this.local = new LiveCloth(this.data); this.spare = new ArrayBuffer(this.n * 36); this.busy = false; if (this.pending) this.show(this.pending); }
-  private show(a: Act) { this.applyPose(a.pose); const j = solveJoints(a.pose); for (const s of [0, 1] as const) this.arms[s].set(j.sh[s] as V, j.el[s] as V, j.wr[s] as V, a.q[s], a.fingers[s]); this.press(a, j.wr); this.magic(a); a.shown?.(); this.pending = null; }
+  /** 지난번보다 1mm 도 안 움직였다. 이럴 때는 그림자가 한 장면 늦어도 보이지 않는다 */ slow = false; private was = new Float32Array(108);
+  private show(a: Act) { this.applyPose(a.pose); const j = solveJoints(a.pose); for (const s of [0, 1] as const) { const A = this.arms[s]; A.set(j.sh[s] as V, j.el[s] as V, j.wr[s] as V, a.q[s], a.fingers[s]); if (A.moved(this.was, s * 54) > 0.001) this.slow = false; if (A.farthest(shared.uKey.value) > TABLE_BACK - 0.08) A.mesh.layers.enable(1); else A.mesh.layers.disable(1); } this.press(a, j.wr); this.magic(a); a.shown?.(); this.pending = null; }
   /** 손이 탁자에 닿은 만큼 그 밑에 그늘을 깐다 */
   private press(a: Act, wr: [V, V]) {
     let on = 0; const p = new THREE.Vector3(), q = new THREE.Vector3(), at = (v: V, s: number, o: THREE.Vector3) => o.set(s ? -v[0] : v[0], v[1], v[2]).applyQuaternion(a.q[s]).add(p0.set(...wr[s])), p0 = new THREE.Vector3();
@@ -135,7 +137,7 @@ export class King {
     const C: V[] = [[0, 0.09, -0.73], [1, 0.09, -0.73], [0, 1.09, -0.73], [0, 0.09, 0.27]].map((q) => chestXf(q as V, p.lean, 0)), O = C[0]; this.chest.matrix.set(C[1][0] - O[0], C[2][0] - O[0], C[3][0] - O[0], 0, C[1][1] - O[1], C[2][1] - O[1], C[3][1] - O[1], 0, C[1][2] - O[2], C[2][2] - O[2], C[3][2] - O[2], 0, 0, 0, 0, 1).multiply(new THREE.Matrix4().makeTranslation(0, -0.09, 0.73)); this.chest.matrix.setPosition(new THREE.Vector3(0, -0.09, 0.73).applyMatrix4(new THREE.Matrix4().extractRotation(this.chest.matrix)).add(new THREE.Vector3(O[0], O[1] + p.breath * 0.002, O[2]))); this.group.updateMatrixWorld(true);
   }
   private receive(m: { ready?: boolean; b?: ArrayBuffer }) {
-    this.busy = false; if (!m.b) return; const n = this.n, g = this.geo;
+    this.busy = false; if (!m.b) return; const n = this.n, g = this.geo; { const q = new Float32Array(m.b, 0, n * 3), o = g.attributes.position.array; let d = 0; for (let i = 0; i < n * 3; i += 7) d = Math.max(d, Math.abs(q[i] - o[i])); this.slow = d < 0.001; }
     ([['position', 0], ['normal', 12], ['warp', 24]] as const).forEach(([k, o]) => { const a = g.attributes[k] as THREE.BufferAttribute; (a.array as Float32Array).set(new Float32Array(m.b!, n * o, n * 3)); a.needsUpdate = true; });
     if (this.pending) this.show(this.pending); this.w?.postMessage({ back: m.b }, [m.b]);
   }

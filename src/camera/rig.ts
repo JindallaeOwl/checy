@@ -46,7 +46,7 @@ export class CameraRig {
   sway = 1;
   constructor(private half: number, private top: number) {}
   resize(aspect: number) {
-    const s = solvePoses(aspect, this.half, this.top); this.poses = { ...s, close: this.poses?.close ?? clone(s.seat) }; this.cam.aspect = aspect;
+    const s = solvePoses(aspect, this.half, this.top); this.poses = { ...s, close: this.poses?.close ?? clone(s.seat) }; this.cam.aspect = aspect; if (this.t < 1 && this.cur) return; // 움직이는 중이면 새 자리로 마저 간다
     this.cur = clone(this.poses[this.name]); this.from = clone(this.cur); this.t = 1;
   }
   go(n: PoseName, dur = 0.5) { if (n === this.name) return; this.from = clone(this.cur); this.name = n; this.t = 0; this.dur = dur; }

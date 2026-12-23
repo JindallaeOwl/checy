@@ -31,11 +31,12 @@ export class Thing {
   private lift() { return this.want || this.up > 0.001 ? 0.030 * this.up : 0; }
   nudge(k: number) { this.bv += k; this.vx += (Math.random() - 0.5) * k * 40; this.vz += (Math.random() - 0.5) * k * 40; }
   update(dt: number, time: number, tick: (k: number) => void) {
-    this.up += (this.want - this.up) * (1 - Math.exp(-dt * 13)); const l = Math.max(this.up, this.glow); for (const t of this.tones) (t.u.uTone.value as THREE.Vector3).copy(t.v).addScaledVector(new THREE.Vector3(0.35, 0.8, 0.7), l * (0.85 + 0.15 * Math.sin(time * 4.2)));
+    this.up += (this.want - this.up) * (1 - Math.exp(-dt * 13)); if (!this.want && this.up < 1e-4) this.up = 0; const l = Math.max(this.up, this.glow); for (const t of this.tones) (t.u.uTone.value as THREE.Vector3).copy(t.v).addScaledVector(new THREE.Vector3(0.35, 0.8, 0.7), l * (0.85 + 0.15 * Math.sin(time * 4.2)));
     if (this.sand) { this.sand.uFill.value = this.fill; this.sand.uFlow.value = this.fill > 0.001 && this.fill < 0.999 ? 1 : 0; this.g.updateMatrixWorld(); (this.sand.uMid.value as THREE.Vector3).set(0, this.model.grip.y, 0).applyMatrix4(this.g.matrixWorld); }
-    if (this.kind === BELL && this.part) { this.press *= Math.exp(-dt * 11); this.part.position.y = -0.0045 * this.press; }
+    if (this.kind === BELL && this.part) { this.press *= Math.exp(-dt * 11); if (this.press < 1e-4) this.press = 0; this.part.position.y = -0.0045 * this.press; }
     if (this.acting) return;
     for (let left = Math.min(dt, 0.05); left > 1e-6; left -= 1 / 240) { const h = Math.min(left, 1 / 240); this.bv -= 7 * h; this.bump += this.bv * h; if (this.bump < 0) { this.bump = 0; if (this.bv < -0.16) { tick(Math.min(0.6, -this.bv)); this.bv *= -0.30; } else this.bv = 0; } this.vx += (-this.rx * 700 - this.vx * 14) * h; this.vz += (-this.rz * 700 - this.vz * 14) * h; this.rx += this.vx * h; this.rz += this.vz * h; }
+    if (Math.abs(this.rx) + Math.abs(this.rz) < 1e-4 && Math.abs(this.vx) + Math.abs(this.vz) < 4e-3) this.rx = this.rz = this.vx = this.vz = 0; // 눈에 안 보이는 떨림은 멈춘다
     this.g.position.copy(this.home); this.g.position.y += this.bump + this.lift() + 0.0022 * this.up * Math.sin(time * 2.4); this.g.rotation.set(this.rx + this.up * 0.10 * Math.sin(time * 1.7), this.yaw + this.up * 0.22 * Math.sin(time * 1.1), this.rz + this.up * 0.06 * Math.sin(time * 2.1 + 1), 'YXZ');
   }
   /** 위에서 떨어져 놓인다 */

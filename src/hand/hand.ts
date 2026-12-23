@@ -104,4 +104,8 @@ export class Arm {
     for (let f = 0; f < 5; f++) { const c = chain(f, pose[f]); for (let k = 0; k < 3; k++) { const M = new THREE.Matrix4(); for (const [ax, a] of c.rots[k]) M.premultiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(...ax), a)); M.setPosition(...c.p[k]); b[3 + f * 3 + k].matrixWorld.multiplyMatrices(this.hand, M); } }
     (this.mesh.material as THREE.ShaderMaterial).uniforms.uTendon?.value.set(...tendons(pose)); this.mesh.skeleton.update(); this.mesh.userData.rev = ((this.mesh.userData.rev as number | undefined) ?? 0) + 1;
   }
+  /** 뼈가 지난번보다 가장 많이 움직인 거리. 이번 자리를 was 에 적어 둔다 */
+  moved(was: Float32Array, at: number) { let d = 0; this.bones.forEach((b, i) => { for (let k = 0; k < 3; k++) { const v = b.matrixWorld.elements[12 + k], j = at + i * 3 + k; d = Math.max(d, Math.abs(v - was[j])); was[j] = v; } }); return d; }
+  /** 이 팔의 그림자가 탁자 높이에서 내 쪽으로 어디까지 오는가. 팔뚝은 팔꿈치 쪽 4분의 1이 없다 */
+  farthest(L: THREE.Vector3) { const at = (b: number) => { const e = this.bones[b].matrixWorld.elements; return e[14] - (L.z * e[13]) / L.y; }, w = at(2); let z = w + (at(1) - w) * 0.76; for (let b = 2; b < NB; b++) z = Math.max(z, at(b)); return z; }
 }

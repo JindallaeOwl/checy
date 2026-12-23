@@ -7,6 +7,8 @@ import type { PieceModels } from '../scene/pieces';
 export const pieceMat = (side: number, id: number) => solidMaterial(side > 0 ? { id, edge: 2, tone: [3.0, 4.35, 5], kind: 'PIECE', spec: 0.55 } : { id, edge: 2, tone: [0.25, 0.85, 1.7], kind: 'PIECE', spec: 0.75 });
 interface Body { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; r: number; rest: number; age: number; still: boolean; gone: number; whole: boolean; /** 처음 크기 */ k?: number }
 const NP = 900, R = (a = 1, b = -a) => b + (a - b) * Math.random();
+/** 용수철은 저절로 0이 되지 않는다. 눈에 안 보일 만큼 잦아들면 멈춰서, 그림자를 다시 그리지 않아도 되게 한다 */
+export function calm<K extends string>(o: { [k in K]: number }, x: K, v: K, eps: number) { if (Math.abs(o[x]) < eps && Math.abs(o[v]) < eps * 40) o[x] = o[v] = 0; }
 export class Fx {
   /** 게임 시간의 빠르기. 0 이면 멈춤 */ scale = 1; private stopT = 0; private slowT = 0; private slowK = 1;
   /** 카메라 흔들림(m, rad) */ readonly shake = new THREE.Vector3(); shakeOn = true; private amp = 0; private st = 0;
@@ -55,6 +57,7 @@ export class Fx {
   update(dt: number, real: number, px: number) {
     this.st += real; const s = this.shakeOn ? this.amp : 0; this.shake.set(Math.sin(this.st * 71) * s, Math.sin(this.st * 83 + 1) * s, Math.sin(this.st * 59 + 2) * s * 0.7); this.amp *= Math.exp(-real * 9);
     for (let left = Math.min(dt, 0.05); left > 1e-6; left -= 1 / 240) { const h = Math.min(left, 1 / 240), j = this.jolt; j.vy += (-j.y * 2600 - j.vy * 34) * h; j.vx += (-j.rx * 2200 - j.vx * 30) * h; j.vz += (-j.rz * 2200 - j.vz * 30) * h; j.y += j.vy * h; j.rx += j.vx * h; j.rz += j.vz * h; }
+    calm(this.jolt, 'y', 'vy', 2e-5); calm(this.jolt, 'rx', 'vx', 5e-5); calm(this.jolt, 'rz', 'vz', 5e-5);
     for (let i = 0; i < NP; i++) { if (this.pl[i] <= 0) continue; const a = i * 3; this.pl[i] -= dt; if (this.pl[i] <= 0) { this.ps[i] = 0; continue; } const d = Math.exp(-dt * 3.2); this.pv[a] = this.pv[a] * d - 0.10 * dt; this.pv[a + 1] = this.pv[a + 1] * d - 1.5 * dt; this.pv[a + 2] *= d; for (let k = 0; k < 3; k++) this.pp[a + k] += this.pv[a + k] * dt; const fl = Math.max(Math.abs(this.pp[a]), Math.abs(this.pp[a + 2])) < FRAME ? BOARD_TOP + 0.001 : 0.001; if (this.pp[a + 1] < fl) { this.pp[a + 1] = fl; this.pv[a + 1] = 0; this.pv[a] *= 0.8; this.pv[a + 2] *= 0.8; } }
     this.pts.geometry.attributes.position.needsUpdate = this.pts.geometry.attributes.sz.needsUpdate = true; (this.pts.material as THREE.ShaderMaterial).uniforms.uPx.value = px;
     const q = new THREE.Quaternion(), ax = new THREE.Vector3(); for (const b of this.bodies) {

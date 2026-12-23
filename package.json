@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "gen": "node tools/gen-bluenoise.mjs && node tools/bake-models.mjs",
+    "gen": "node tools/gen-bluenoise.mjs && node tools/bake-models.mjs && node tools/bake-shade.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
