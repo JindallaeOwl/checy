@@ -125,7 +125,7 @@ export class Game {
     if (this.rig.name === 'close') this.rig.go('seat', 0.55);
     if (o.falls.length) { this.hooks.sound.crack(); this.fx.slam(0.1, 0, 2.6); this.fx.kick(0.010); this.hop(new THREE.Vector3(0, 0, 0), 0.5); for (const f of o.falls) { const m = this.man(f.sq); if (!m) continue; const p = at(m.sq), l = Math.abs(p.x) > Math.abs(p.z) ? new THREE.Vector3(Math.sign(p.x) || 1, 0, 0) : new THREE.Vector3(Math.sign(p.x) || 1, 0, Math.sign(p.z) * 0.6); this.men = this.men.filter((q) => q !== m); this.fx.topple(m.m.geometry, m.side, m.m.position, l.multiplyScalar(0.75).setY(0.75)); this.drop(m); } }
     if (o.state.winner && this.phase !== 'end') { const lose = -o.state.winner as 1 | -1, k = this.men.find((m) => m.type === K && m.side === lose); if (k) { this.hooks.sound.hit(K, K, 0); this.fx.shatter(K, lose, k.m.position, k.m.quaternion, (c) => new THREE.Vector3(c.x * 20, 0.3, c.z * 20)); this.men = this.men.filter((m) => m !== k); this.drop(k); } this.fell(lose); }
-    if (this.phase === 'end') { this.mood.act(); this.actor.gesture(null); this.store(); return; } if (o.captured) this.sweepT = 0.55; const g = side < 0 && o.captured ? this.mood.took(Math.abs(o.captured)) : null; if (g) this.actor.gesture(g); this.turn();
+    if (this.phase === 'end') { this.mood.act(); this.actor.gesture(null); this.store(); return; } if (o.captured) this.sweepT = 0.55; const g = side < 0 && o.captured ? this.mood.took(Math.abs(o.captured)) : null; if (g) this.actor.gesture(g); this.turn(); if (side < 0 && this.phase === 'mine') this.rig.go('board', 0.5); // 왕이 다 두면 곧바로 보드를 내려다본다. 판을 여는 첫 차례만 왕을 마주 본다
   }
   // ---- 내 수
   private launch() {
