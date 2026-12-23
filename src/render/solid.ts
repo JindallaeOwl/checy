@@ -81,7 +81,7 @@ export function solidMaterial(o: SolidOpts) {
           tex=vL.z<-.325?(texture(tNoise,vec2(vL.x*14.,vL.z*5.)).b-.5)*.5:vL.z<-.075&&vL.z>-.275?.25:(texture(tNoise,vL.xz*11.).g-.5)*.55;
         #endif
         #ifdef HAND
-          { vec3 X=normalize(vX); float sl=tendon(vL), k=dot(X,uKey); n=normalize(n-X*sl*.50); tex-=1.25*max(sl*k/(abs(k)+.22),0.); } // 밝은 장갑에서도 빛 반대쪽 골이 옅게 읽히게
+          { vec3 X=normalize(vX); float sl=tendon(vL), k=dot(X,uKey); n=normalize(n-X*sl*.78); tex-=2.5*max(sl*k/(abs(k)+.22),0.); } // 밝은 장갑에서도 빛 반대쪽 골이 옅게 읽히게
         #endif
         #ifdef METAL
           tex=(texture(tNoise,vP.xz*6.+vP.y*4.).g-.5)*.8;
