@@ -23,3 +23,9 @@ it.each(['invite', 'crystal', 'table', 'pray', 'loom'] as GestureName[])('%s: �
   P.forEach((p, f) => { L.tick(last, p, 1 + f / 24, 0, 0, out); last = p; if (f > 60) { N++; for (let i = 0; i < L.n; i++) if (X[i * 3 + 1] > 0) { const q = i * 3; F[i] += Math.hypot(X[q] - 2 * a[q] + b[q], X[q + 1] - 2 * a[q + 1] + b[q + 1], X[q + 2] - 2 * a[q + 2] + b[q + 2]); } } [a, b] = [b, a]; a.set(X); });
   expect(Math.max(...F) / N).toBeLessThan(0.0018);
 }, 60000);
+/** 몸을 기울이거나 멀리 뻗어도 두건이 어깨에 파고들지 않고, 뒷자락이 몸통 옆으로 삐져나오지 않는다 */
+it.each([[[1, 52, 36]], ['loom'], ['table'], ['pray']] as [GestureName | [number, number, number]][])('%s: 두건이 몸 위에 얹혀 있고 뒷자락은 등 뒤에 있다', (what) => {
+  const { P } = film(what), L = new LiveCloth(d), out = new ArrayBuffer(L.n * 36), X = new Float32Array(out, 0, L.n * 3), V: number[] = [], B: number[] = []; for (let i = 0; i < L.n; i++) if (d.panel[i] >> 2 === 2) { const y = d.pos[i * 3 + 1] / 25000, back = d.pos[i * 3 + 2] / 25000 < -0.86; if (!back || y > 0.45) V.push(i); if (back && y < 0.25) B.push(i); }
+  let last = P[0], bad = 0; P.slice(0, 80).forEach((p, f) => { L.tick(last, p, 1 + f / 24, 0, 0, out); last = p; if (f % 4) return; const cs = colliders(solveJoints(p)); let k = 0; for (const i of V) if (bodyDist(cs, X[i * 3], X[i * 3 + 1], X[i * 3 + 2]) < -0.003) k++; bad = Math.max(bad, k); });
+  expect(bad).toBeLessThan(10); if (what === 'table') { let w = 0; for (const i of B) w = Math.max(w, Math.abs(X[i * 3])); expect(w).toBeLessThan(0.2); }
+}, 60000);

@@ -5,7 +5,7 @@ import { solidMaterial } from '../render/solid';
 import { BASE, chestXf, FACE, NECK, solveJoints, type Pose } from './body';
 import { bandTexture, chestTexture } from './embroidery';
 import { FIRE, makeSolids } from './solids';
-import { LiveCloth, meshNormals, type KingData } from './runtime';
+import { LiveCloth, meshNormals, type KingData, tuck } from './runtime';
 import { Arm, KINGARM } from '../hand/hand';
 import type { V } from '../hand/rig';
 import { idleAct, type Act } from './act';
@@ -39,7 +39,7 @@ export class King {
     const S = makeSolids(), d: KingData = { pos: I16('pos'), uv: I16('uv'), panel: blobs.get('panel')!, tri: U16('tri'), warp: U16('warp') }, n = (this.n = d.pos.length / 3); this.data = d;
     const lights = { ...shared, uFireP: { value: this.firePos }, uFireI: this.fireI };
     // ---- 옷
-    const P = Float32Array.from(d.pos, (q) => q / 25000), N = new Float32Array(n * 3), W = new Float32Array(n * 3); meshNormals(P, N, d.tri);
+    const P = tuck(Float32Array.from(d.pos, (q) => q / 25000), d.uv, d.panel), N = new Float32Array(n * 3), W = new Float32Array(n * 3); meshNormals(P, N, d.tri);
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) W[i * 3 + k] = P[d.warp[i * 2 + 1] * 3 + k] - P[d.warp[i * 2] * 3 + k];
     const dyn = (a: Float32Array) => { const b = new THREE.BufferAttribute(a, 3); b.setUsage(THREE.DynamicDrawUsage); return b; };
     const g = this.geo; g.setAttribute('position', dyn(P)); g.setAttribute('normal', dyn(N)); g.setAttribute('warp', dyn(W));
@@ -59,7 +59,7 @@ export class King {
           // 잔주름: 세로실을 따라 길게 흐르는 가는 골. 세기는 주름이 몰리는 자리에서만 커진다
           vec2 w=vG==1?vec2(u.x*3.4,u.y*.34):vG==2?vec2(u.y*2.6,abs(u.x)*.45):vec2(u.y*2.4+u.x*.5,u.x*.55);
           float e1=.010, k0=texture(tNoise,w).g, k1=texture(tNoise,w+vec2(e1,0.)).g;
-          float amt=vG==1?.55:vG==2?.32:.30; if(vG==1&&abs(u.x)<.262) amt=1.05; if(vG==0&&u.y>.23) amt=.10;
+          float amt=vG==1?.55:vG==2?.14:.30; if(vG==1&&abs(u.x)<.262) amt=1.05; if(vG==0&&u.y>.23) amt=.10;
           vec3 D=vG==1?B:vG==2?B:T; float sl=(k1-k0)*7.*amt; n=normalize(n-D*sl);
           float v=clothTone(vP,n,g,T,e,a,vG==2?.45:sheen), gr=.75; if(vG==1){ v=min(1.4+(v-1.35)*1.08,5.); v=max(v,mix(0.,3.7,smoothstep(.34,.12,abs(dot(g,e))))); } // 접힌 모서리에 검은 점이 끼지 않게
           v-=max(sl,0.)*.55;
@@ -76,11 +76,10 @@ export class King {
             // 가슴 자수
             vec2 q=vec2((u.x+.075)/.150,(u.y-.236)/.310); if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ vec4 t=texture(tChest,q); float lit=clamp((v-1.6)/3.,0.,1.);
               v=mix(v,1.15+1.25*lit+2.2*lit*smoothstep(.72,1.,t.g),smoothstep(.3,.7,t.r)); gr=mix(gr,.5,t.r); }
-          } else { v=mix(1.3,v-.38,smoothstep(1.2,2.6,v)); // 두건: 얇아서 겹친 곳이 비치고, 가장자리에 가는 자수
-            float s=min(u.y,.68-abs(u.x)); float br=texture(tNoise,u*vec2(9.,9.)).b;
+          } else { v=mix(1.3,v-.38,smoothstep(1.2,2.6,v)); v=mix(v,3.05,.3*step(v,3.05)*smoothstep(.17,.26,abs(u.x))); // 어깨 위의 짧은 주름은 때처럼 보이지 않게 옅게. 두건: 얇아서 겹친 곳이 비치고, 가장자리에 가는 자수
+            float s=min(u.y,.68-abs(u.x));
             if(s<.006) v=min(v+.5,5.); else if(s<.020) v-=.85*smoothstep(.35,.6,texture(tBand,vec2((s-.006)/.014,(u.y<.68-abs(u.x)?u.x:u.y)/.030)).r);
             if(s<.02&&abs(u.x)<.17) v=max(v,3.7);
-            v-=.35*smoothstep(.62,.80,br)*smoothstep(.10,.02,s);
           }
           emit(clamp(v,1.2,5.),gr,30.,1.,n);
         }` }));
