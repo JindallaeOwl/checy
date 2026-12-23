@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { chain, FINGERS, mixPose, RELAX, type HandPose, type V } from '../hand/rig';
-import { BASE } from './body';
+import { BASE, solveJoints } from './body';
+import { blend, forearm, wrist } from './wrist';
 /** 왕의 몸짓. 자세마다 두 손, 팔꿈치, 허리, 고개를 시간의 함수로 정하고, 어느 순간에 끊겨도 지금 있는 자리에서 다음 자세로 이어진다. */
 export type GestureName = 'invite' | 'crystal' | 'table' | 'pray' | 'loom' | 'halt' | 'clap';
 type Two<T> = [T, T];
@@ -26,8 +27,8 @@ export type Cue = 'clap' | 'gem' | 'poof';
 interface Gesture { /** 자세에 드는 시간 */ in: number; /** 머무는 시간. 정하지 않으면 다음 지시까지 */ hold?: number; at(t: number): Frame; cues?: { t: number; k: Cue }[] }
 const CLAPS = [0.98, 1.86, 2.78], G: Record<GestureName, Gesture> = {
   // 여유
-  invite: { in: 0.85, hold: 1.65, at: (t) => { const k = ten((t - 0.62) / 0.75), a: V = [-0.120 - 0.075 * k, 0.225 + 0.016 * Math.sin(k * Math.PI) - 0.010 * k, -0.560 + 0.105 * k]; return { ...REST, w: [a, REST.w[1]], q: [aim([0.62 - 0.55 * k, 0.16 - 0.06 * k, 0.80 + 0.2 * k], [0.10 - 0.38 * k, -0.78, -0.62 + 0.10 * k]), REST_Q[1]], f: [mixPose(WRAP, OPEN, st((t - 0.35) / 0.6)), RELAX], el: [[-0.75, -1, -0.05], REST.el[1]], lean: 0.05 * k, twist: 0.05 * k, pitch: 0.07 * Math.sin(st((t - 0.7) / 0.9) * Math.PI), roll: -0.03 * k }; } },
-  crystal: { in: 0.95, hold: 7, cues: [{ t: 0.9, k: 'gem' }, { t: 7.75, k: 'poof' }], at: (t) => { const c = st((t - 7.55) / 0.22), u = 0.004 * Math.sin(t * 1.3); return { ...REST, w: [[-0.205, 0.225 + u, -0.560], REST.w[1]], q: [aim([0.52, 0.30 + 0.02 * Math.sin(t * 0.9), 0.80], [0.12, -0.82, -0.56]), REST_Q[1]], f: [mixPose(CUP, mixPose(CUP, JAW, 0.85), c), RELAX], el: [[-0.9, -1, -0.1], REST.el[1]], lean: 0.02, pitch: 0.10, yaw: -0.10, gem: st((t - 0.9) / 0.9) * (1 - st((t - 7.62) / 0.16)) }; } },
+  invite: { in: 0.85, hold: 1.65, at: (t) => { const k = ten((t - 0.62) / 0.75), a: V = [-0.120 - 0.075 * k, 0.225 + 0.016 * Math.sin(k * Math.PI) - 0.010 * k, -0.560 + 0.105 * k]; return { ...REST, w: [a, REST.w[1]], q: [aim([0.34 - 0.27 * k, 0.16 - 0.06 * k, 0.92 + 0.08 * k], [-0.24 - 0.04 * k, -0.78, -0.52]), REST_Q[1]], f: [mixPose(WRAP, OPEN, st((t - 0.35) / 0.6)), RELAX], el: [[-0.55, -1, 0], REST.el[1]], lean: 0.05 * k, twist: 0.05 * k, pitch: 0.07 * Math.sin(st((t - 0.7) / 0.9) * Math.PI), roll: -0.03 * k }; } },
+  crystal: { in: 0.95, hold: 7, cues: [{ t: 0.9, k: 'gem' }, { t: 7.75, k: 'poof' }], at: (t) => { const c = st((t - 7.55) / 0.22), u = 0.004 * Math.sin(t * 1.3); return { ...REST, w: [[-0.205, 0.225 + u, -0.560], REST.w[1]], q: [aim([0.26, 0.22 + 0.02 * Math.sin(t * 0.9), 0.94], [-0.22, -0.85, -0.46]), REST_Q[1]], f: [mixPose(CUP, mixPose(CUP, JAW, 0.85), c), RELAX], el: [[-0.30, -1, 0.08], REST.el[1]], lean: 0.02, pitch: 0.10, yaw: -0.10, gem: st((t - 0.9) / 0.9) * (1 - st((t - 7.62) / 0.16)) }; } },
   table: { in: 0.85, at: (t) => { const p = (a: number) => 0.05 * Math.max(0, Math.sin(t * 6.2 + a)) * st((Math.sin(t * 0.72) - 0.72) / 0.12), F: HandPose = PLANT.map((c, i) => (i ? [c[0], c[1] - 3.4 * p(-i * 0.85), c[2] + 0.12, c[3]] : c)) as HandPose; const b = both([-0.292, 0.040, -0.462], [0.16, -0.03, 1], [0, 1, 0.03], [-1, 0.02, -0.15], PLANT); return { ...REST, ...b, f: [F, PLANT], lean: 0.07, push: [0.02, 0.02], pitch: -0.05 }; } },
   // 고민
   pray: { in: 0.95, at: (t) => { const u = 0.003 * Math.sin(t * 1.1); return { ...REST, ...both([-0.0225, 0.300 + u, -0.580], [0.004, 1, -0.14], [-1, 0, 0], [-1, -0.62, 0.05], FLAT), lean: 0.075, pitch: 0.36 + 0.012 * Math.sin(t * 0.8) }; } },
@@ -50,7 +51,12 @@ function way(s: 0 | 1, a: V, b: V, t: number): V {
   if (la && !lb) { c1 = up(b); c2 = near(b, sx); } else if (lb && !la) { c1 = near(a, sx); c2 = up(a); } else { const h = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 0.18, up2 = (p: V) => (flat(p) ? 0.10 : 0), fz = (p: V) => (p[2] < -0.62 ? 0.06 : 0); c1 = off(mixV(a, b, 0.3), sx * h * 0.6, h + up2(a), fz(a) - h * 0.3); c2 = off(mixV(a, b, 0.7), sx * h * 0.6, h + up2(b), fz(b) - h * 0.3); }
   const u = 1 - t, k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; return [0, 1, 2].map((i) => a[i] * k[0] + c1[i] * k[1] + c2[i] * k[2] + b[i] * k[3]) as V;
 }
-const turn = (s: 0 | 1, a: V, b: V, qa: THREE.Quaternion, qb: THREE.Quaternion, t: number) => { if (low(a) === low(b)) return qa.clone().slerp(qb, t); if (flat(b)) t = Math.min(1, t * 1.3); else if (flat(a)) t = Math.max(0, t * 1.2 - 0.2); const x = qa.clone().slerp(DOWN[s], t), y = DOWN[s].clone().slerp(qb, t); return x.slerp(y, t); };
+const bone = (s: 0 | 1, F: Frame) => forearm(solveJoints({ ...BASE, lean: F.lean, twist: F.twist, push: F.push, hand: F.w, elbow: F.el }), s);
+/** 손목의 비틂은 팔뚝에서 본 각도로 곧장 이어 가고(사람이 못 도는 쪽으로 돌지 않게), 꺾임만 손끝을 늘어뜨린 자세를 거친다 */
+const turn = (s: 0 | 1, a: Frame, b: Frame, now: Frame, t: number) => {
+  const Fa = bone(s, a), Fb = bone(s, b), F = bone(s, now), A = wrist(Fa, a.q[s]), B = wrist(Fb, b.q[s]); if (low(a.w[s]) === low(b.w[s])) return blend(F, A, B, t);
+  if (flat(b.w[s])) t = Math.min(1, t * 1.3); else if (flat(a.w[s])) t = Math.max(0, t * 1.2 - 0.2); const D = wrist(F, DOWN[s]).bend, m = A.bend.clone().slerp(D, t).slerp(D.clone().slerp(B.bend, t), t); return blend(F, { bend: m, twist: A.twist }, { bend: m, twist: B.twist }, t);
+};
 /** 손가락이 탁자를 얼마나 파고드는가 */
 export function dig(s: 0 | 1, w: V, q: THREE.Quaternion, f: HandPose) { let d = 0; const p = new THREE.Vector3(); for (let i = 0; i < 5; i++) chain(i, f[i]).p.forEach((c, k) => { if (!k) return; p.set(s ? -c[0] : c[0], c[1], c[2]).applyQuaternion(q); const y = w[1] + p.y, z = w[2] + p.z, r = FINGERS[i].r[k]; if (z > -0.512 - r && y < r && y > -0.09) d = Math.max(d, Math.min(r - y, z + 0.512 + r)); }); return d; }
 /** 오가는 도중 손가락이 탁자 앞턱이나 상판에 걸리면, 덜 움직여도 되는 쪽(위나 몸 쪽)으로 손목을 비켜 준다 */
@@ -72,7 +78,8 @@ export class Gesturer {
     // 몸이 먼저 움직이고 손이 따르고 고개가 늦게 멎는다. 두 손도 살짝 어긋난다
     const body = ten(k * 1.12), head = ten(k * 0.93), hand = [ten(k * 1.0), ten(k * 1.06 - 0.06)], v = this.t * Math.exp(-this.t * 11), n = (p: 'pitch' | 'yaw' | 'roll') => lerp(A[p], B[p], head);
     const two = <T>(f: (s: 0 | 1, e: number) => T): Two<T> => [f(0, hand[0]), f(1, hand[1])];
-    const q = two((s, e) => turn(s, A.w[s], B.w[s], A.q[s], B.q[s], e)), f = two((s) => mixPose(A.f[s], B.f[s], ten(k * 1.45 - 0.05)));
-    return (this.frame = { q, f, w: two((s, e) => { const p = way(s, A.w[s], B.w[s], e); return clear(s, off(p, this.vel[s][0] * v, this.vel[s][1] * v, this.vel[s][2] * v), q[s], f[s]); }), el: two((s, e) => mixV(A.el[s], B.el[s], e)), lean: lerp(A.lean, B.lean, body), twist: lerp(A.twist, B.twist, body), push: two((s) => lerp(A.push[s], B.push[s], body)), pitch: n('pitch'), yaw: n('yaw'), roll: n('roll'), gem: B.gem ? B.gem : A.gem * Math.max(0, 1 - this.t * 5) });
+    const lean = lerp(A.lean, B.lean, body), twist = lerp(A.twist, B.twist, body), push = two((s) => lerp(A.push[s], B.push[s], body)), el = two((s, e) => mixV(A.el[s], B.el[s], e)), path = two((s, e) => way(s, A.w[s], B.w[s], e)), mid: Frame = { ...B, w: path, el, lean, twist, push };
+    const q = two((s, e) => turn(s, A, B, mid, e)), f = two((s) => mixPose(A.f[s], B.f[s], ten(k * 1.45 - 0.05)));
+    return (this.frame = { q, f, w: two((s) => { const p = path[s]; return clear(s, off(p, this.vel[s][0] * v, this.vel[s][1] * v, this.vel[s][2] * v), q[s], f[s]); }), el, lean, twist, push, pitch: n('pitch'), yaw: n('yaw'), roll: n('roll'), gem: B.gem ? B.gem : A.gem * Math.max(0, 1 - this.t * 5) });
   }
 }

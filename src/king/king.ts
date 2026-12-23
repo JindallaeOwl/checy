@@ -61,7 +61,7 @@ export class King {
           float e1=.010, k0=texture(tNoise,w).g, k1=texture(tNoise,w+vec2(e1,0.)).g;
           float amt=vG==1?.55:vG==2?.14:.30; if(vG==1&&abs(u.x)<.262) amt=1.05; if(vG==0&&u.y>.23) amt=.10;
           vec3 D=vG==1?B:vG==2?B:T; float sl=(k1-k0)*7.*amt; n=normalize(n-D*sl);
-          float v=clothTone(vP,n,g,T,e,a,vG==2?.45:sheen), gr=.75; if(vG==1){ v=min(1.4+(v-1.35)*1.08,5.); v=max(v,mix(0.,3.7,smoothstep(.34,.12,abs(dot(g,e))))); } // 접힌 모서리에 검은 점이 끼지 않게
+          float v=clothTone(vP,n,g,T,e,a,vG==2?.45:sheen), gr=.75; if(vG==1){ v=min(1.4+(v-1.35)*1.08,5.); v=max(v,mix(0.,3.7,smoothstep(.34,.12,abs(dot(g,e)))*smoothstep(-.35,.10,dot(g,uKeyK)))); } // 접힌 모서리에 검은 점이 끼지 않게
           v-=max(sl,0.)*.55;
           if(vG==1){ // 앞섶 자수 띠
             float s=abs(u.x)-edgeU(u.y); if(abs(u.x)<.262&&vF>-.5&&s<.036){
