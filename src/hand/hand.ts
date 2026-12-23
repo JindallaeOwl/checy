@@ -2,40 +2,71 @@ import * as THREE from 'three';
 import { smax, smin, type SDF } from '../model/sdf';
 import { model } from '../model/store';
 import { vnoise } from '../render/noise';
-import { chain, cross, dot, FINGERS, sub, tendons, unit, type HandPose, type V } from './rig';
+import { chain, cross, dot, FINGERS, sub, tendons, thumbAxis, unit, type HandPose, type V } from './rig';
 const { hypot, max, min, abs, sin, exp } = Math;
+const ss = (a: number, b: number, x: number) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export interface ArmSpec { name: string; up: number; fore: number }
 export const KINGARM: ArmSpec = { name: 'arm_k', up: 0.355, fore: 0.325 };
 const cap = (x: number, y: number, z: number, a: V, b: V, ra: number, rb: number) => { const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], px = x - a[0], py = y - a[1], pz = z - a[2], t = max(0, min(1, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz))); return hypot(px - bx * t, py - by * t, pz - bz * t) - ra - (rb - ra) * t; };
 const REST = FINGERS.map((_, f) => chain(f, [0, 0, 0, 0]).p);
-/** 장갑 낀 손과 팔을 한 덩어리로 빚는다 */
+/** 세모꼴 얇은 막까지의 거리 */
+const sheet = (x: number, y: number, z: number, A: V, B: V, C: V) => {
+  const p: V = [x, y, z], n = unit(cross(sub(B, A), sub(C, A))), E: [V, V][] = [[A, B], [B, C], [C, A]]; let inside = true, m = 1;
+  for (const [a, b] of E) { const e = sub(b, a), q = sub(p, a); if (dot(cross(e, q), n) < 0) inside = false; const t = max(0, min(1, dot(q, e) / dot(e, e))); m = min(m, hypot(q[0] - e[0] * t, q[1] - e[1] * t, q[2] - e[2] * t)); }
+  return inside ? abs(dot(sub(p, A), n)) : m;
+};
+const mix = (P: [number, number][], t: number) => { let i = 0; while (i < P.length - 2 && t > P[i + 1][0]) i++; const [a, x] = P[i], [b, y] = P[i + 1], k = max(0, min(1, (t - a) / (b - a))); return x + (y - x) * k * k * (3 - 2 * k); };
+const bump = (x: number, w: number) => exp(-((x / w) ** 2));
+/** 손가락의 좌표계: 뻗은 쪽, 옆, 손등 쪽 */
+const FRAMES = FINGERS.map((F, f) => { const d = F.dir, s = f ? unit(cross([0, 1, 0], d)) : thumbAxis(d); return { d, s, u: cross(d, s), L: F.l[0] + F.l[1] + F.l[2] }; });
+/** 손가락 하나. 납작하고 모서리가 둥근 단면이 뼈를 따라 가늘어지다 마디에서만 불거진다. 위는 뼈, 아래는 살 */
+function finger(f: number, x: number, y: number, z: number) {
+  const F = FINGERS[f], { d, s, u, L } = FRAMES[f], q: V = [x - F.base[0], y - F.base[1], z - F.base[2]], t = dot(q, d), a = dot(q, s), b = dot(q, u), [l0, l1] = F.l, j1 = l0, j2 = l0 + l1, r = F.r, end = L + r[3], back = f ? 0.034 : 0.010, c = max(-back, min(L, t));
+  // 옆 폭, 손등 쪽 높이, 손바닥 쪽 높이
+  let w = mix([[-back, r[0] * 0.55], [0, r[0]], [l0 * 0.55, r[1] * 0.95], [j1, r[1] * 1.03], [j1 + l1 * 0.5, r[2] * 0.97], [j2, r[2] * 1.01], [j2 + F.l[2] * 0.55, r[3] * 1.10], [L, r[3] * 0.96]], c);
+  let up = mix([[-back, r[0] * 0.40], [-back * 0.45, r[0] * 0.82], [0, r[0] * 1.02], [l0 * 0.55, r[1] * 0.86], [j1, r[1] * 0.92], [j1 + l1 * 0.5, r[2] * 0.84], [j2, r[2] * 0.84], [L, r[3] * 0.66]], c);
+  let dn = mix([[-back, r[0] * 0.5], [0, r[0] * 0.95], [l0 * 0.5, r[1] * 1.04], [j1, r[1] * 0.90], [j1 + l1 * 0.5, r[2] * 0.95], [j2, r[2] * 0.88], [j2 + F.l[2] * 0.6, r[3] * 1.06], [L, r[3] * 0.92]], c);
+  up += 0.0010 * bump(t - j1, 0.0062) - 0.0004 * (bump(t - j1 + 0.0040, 0.0016) + bump(t - j1 - 0.0036, 0.0016)) * bump(a, r[1] * 0.7) + 0.0004 * bump(t - j2, 0.0042); dn -= 0.0006 * bump(t - j1, 0.0024) + 0.0005 * bump(t - j2, 0.0022);
+  if (!f) { w += 0.0012 * bump(t - j1, 0.008); up += 0.0008 * bump(t - j1, 0.007); }
+  // 얇은 장갑 밑의 손톱: 끝마디 등이 평평하게 눌리고 뿌리에 턱이 진다
+  { const n = t - (L - r[3] * 0.75); up -= 0.0007 * ss(-0.0008, 0.0008, n) * (1 - ss(0.55, 0.80, abs(a) / w)); }
+  const from = L - r[3] * 0.75, over = max(0, t - from) / (end - from), under = max(0, -back - t) / 0.006; // 끝은 둥근 공이 아니라 네모진 듯 다문다
+  const k = (Math.pow(abs(a) / w, 2.6) + Math.pow(abs(b) / (b > 0 ? up : dn), 2.6) + Math.pow(over, 2.6) + Math.pow(under, 2.6)) ** (1 / 2.6); return (k - 1) * min(w, (up + dn) / 2);
+}
+/** 손바닥: 손목에서 부채처럼 벌어지는 얇은 판. 손등은 뼈마디 사이가 살짝 꺼지고 손바닥에는 엄지와 새끼 두덩이 있다 */
+function palm(x: number, y: number, z: number) {
+  const zz = max(-0.012, min(0.104, z)), l = mix([[-0.012, 0.0215], [0.018, 0.0285], [0.050, 0.0345], [0.090, 0.0385]], zz), r = mix([[-0.012, 0.0215], [0.018, 0.0290], [0.050, 0.0365], [0.086, 0.0385]], zz), cx = (l - r) / 2, w = (l + r) / 2, a = x - cx, aa = min(a * a, 0.0018);
+  const top = mix([[-0.012, 0.0125], [0.020, 0.0135], [0.060, 0.0115], [0.092, 0.0095], [0.104, 0.0060]], zz) - 2.6 * aa, bot = mix([[-0.012, 0.0125], [0.020, 0.0145], [0.055, 0.0105], [0.085, 0.0110], [0.104, 0.0062]], zz) - 1.2 * aa;
+  let g = 0; for (let f = 1; f < 4; f++) { const m = (FINGERS[f].base[0] + FINGERS[f + 1].base[0]) / 2 * (0.45 + 0.55 * min(1, zz / 0.088)); g += bump(x - m, 0.0042); } // 손허리뼈 사이의 골
+  const h = y > 0 ? max(0.004, top - 0.0013 * g * ss(0.030, 0.078, z)) : max(0.004, bot), p = 2.5, k = (Math.pow(abs(a) / w, p) + Math.pow(abs(y) / h, p)) ** (1 / p), d = (k - 1) * (top + bot) * 0.5;
+  const front = 0.1015 - 9.5 * (x - 0.008) * (x - 0.008); return smax(smax(d, z - front, 0.007), -0.016 - z, 0.012);
+}
+/** 얇은 장갑을 낀 여윈 손과 팔을 한 덩어리로 빚는다 */
 function armSDF(s: ArmSpec): SDF {
   return (x, y, z) => {
     let d = 1;
-    if (z > -0.03) {
-      // 손바닥: 엄지두덩과 새끼두덩이 있는 얕은 접시
-      const w = 0.0335 + 0.010 * min(1, max(0, z) / 0.07), t = 0.0135 + 0.002 * (1 - min(1, abs(z - 0.03) / 0.05)), zz = max(0, abs(z - 0.043) - 0.040), q = hypot(max(0, abs(x) - w + 0.013) , 0);
-      d = hypot(q, max(0, abs(y - 0.001 + 0.10 * x * x / 0.04) - 0.004), zz) - t; d = smin(d, cap(x, y, z, [0.016, -0.008, 0.012], [0.032, -0.013, 0.045], 0.0135, 0.0125), 0.012); d = smin(d, cap(x, y, z, [-0.024, -0.007, 0.012], [-0.030, -0.005, 0.062], 0.012, 0.0105), 0.010);
-      for (let f = 0; f < 5; f++) { const F = FINGERS[f], P = REST[f]; let g = cap(x, y, z, P[0], P[1], F.r[0], F.r[1]); g = smin(g, cap(x, y, z, P[1], P[2], F.r[1] * 1.03, F.r[2]), 0.003); g = smin(g, cap(x, y, z, P[2], P[3], F.r[2] * 1.03, F.r[3]), 0.003);
-        for (let k = 1; k < 3; k++) { const e = hypot(x - P[k][0], z - P[k][2]); g -= 0.0010 * exp(-((e / 0.007) ** 2)) * (y > P[k][1] ? 1 : -0.6); }                     // 마디의 볼록함과 안쪽 주름
-        g += 0.0007 * max(0, 1 - abs(abs(sub([x, y, z], P[0]).reduce((a, q, i) => a + q * F.dir[i], 0) - F.l[0] * 0.55) - 0.002) / 0.0012) * 0.6;      // 가죽 이음 땀
-        d = smin(d, g, f ? 0.0075 : 0.011); }
-      for (let f = 1; f < 5; f++) { const P = REST[f][0]; d = smin(d, hypot((x - P[0]) * 1.0, (y - P[1] - 0.0050) * 1.25, (z - P[2] + 0.001) * 0.85) - FINGERS[f].r[0] * 0.92, 0.006); }  // 손등 뼈마디
+    if (z > -0.056) {
+      d = palm(x, y, z);
+      d = smin(d, cap(x, y, z, [0.015, -0.0085, 0.010], [0.034, -0.0125, 0.042], 0.0120, 0.0112), 0.012);                                     // 엄지두덩
+      d = smin(d, cap(x, y, z, [-0.021, -0.0065, 0.010], [-0.0295, -0.0040, 0.060], 0.0105, 0.0085), 0.010);                                 // 새끼두덩
+      { const A: V = [0.024, -0.007, 0.036], B: V = [0.034, -0.006, 0.066], C: V = [0.0445, -0.0165, 0.0475]; d = smin(d, sheet(x, y, z, A, B, C) - 0.0046, 0.014); } // 엄지와 검지 사이의 물갈퀴
+      for (let f = 0; f < 5; f++) d = smin(d, finger(f, x, y, z), f ? 0.0060 : 0.012);
+      for (let f = 1; f < 5; f++) { const P = FINGERS[f].base, k = f === 4 ? 0.88 : 1; d = smin(d, hypot((x - P[0]) / 0.80, y - P[1] - 0.0042, (z - P[2] + 0.003) / 1.6) - 0.0064 * k, 0.0085); } // 주먹 뼈마디
+      d = smin(d, hypot(x + 0.0185, (y - 0.0085) * 1.1, (z + 0.012) * 0.8) - 0.0088, 0.010);                                                 // 새끼 쪽 손목뼈
     }
     // 손목에서 팔꿈치까지: 근육이 붙은 굵기 변화
     const F = s.fore, a = -z / F, prof = (t: number) => 0.0225 + 0.0125 * Math.pow(max(0, min(1, t)), 0.7) + 0.006 * exp(-(((t - 0.62) / 0.25) ** 2));
     const end = -F * 0.62, zc = max(end, min(0.004, z)); let r = z > -F ? prof(a) : 0.0415 + 0.009 * min(1, (-z - F) / 0.16);
     r += 0.0022 * (vnoise(z * 38 + x * 14, y * 26, 3) - 0.5) * 2; const k = vnoise(z * 70, Math.atan2(x, y) * 1.3 + 9, 6);
-    r += 0.0016 * sin(z * 260 + 5 * vnoise(x * 24 + 3, y * 24 + z * 16, 9)) * (0.25 + k) * (z < -0.012 && z > -0.075 ? 1 : 0.35); // 손목과 팔꿈치에 몰리는 가죽 주름
-    let arm = hypot(x * (z > -0.05 ? 0.86 + 0.14 * min(1, -min(0, z) / 0.05) : 1), y, z - zc) - r;
+    r += 0.0016 * sin(z * 260 + 5 * vnoise(x * 24 + 3, y * 24 + z * 16, 9)) * (0.25 + k) * (0.35 + 0.65 * (1 - ss(-0.030, -0.008, z)) * ss(-0.085, -0.068, z)); // 손목과 팔꿈치에 몰리는 가죽 주름
+    const flat = 1 - ss(-0.055, -0.005, z); let arm = hypot(x * (0.88 + 0.12 * flat), y * (1.24 - 0.24 * flat), z - zc) - r; // 손목은 납작하다
     arm = smin(arm, smax(hypot(x, y) - r - 0.0030, abs(z + 0.052) - 0.0036, 0.002), 0.0015);
-    return smin(d, arm, 0.016) + (vnoise(x * 210, y * 210 + z * 170, 2) - 0.5) * 0.0004;
+    return smin(d, arm, 0.014) + (vnoise(x * 210, y * 210 + z * 170, 2) - 0.5) * 0.0004;
   };
 }
 /** 뼈: 0 위팔 1 아래팔 2 손 3+3f+k 손가락 마디 */
 const NB = 18;
 const pivots = (s: ArmSpec): V[] => [[0, 0, -(s.fore + s.up)], [0, 0, -s.fore], [0, 0, 0], ...FINGERS.flatMap((_, f) => REST[f].slice(0, 3))];
-const ss = (a: number, b: number, x: number) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function weights(s: ArmSpec, P: ArrayLike<number>, n: number, T: ArrayLike<number>) {
   const I = new Uint16Array(n * 4), W = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
@@ -53,7 +84,7 @@ function weights(s: ArmSpec, P: ArrayLike<number>, n: number, T: ArrayLike<numbe
   for (let i = 0; i < n; i++) { const o = Array.from({ length: NB }, (_, k) => k).sort((x, y) => A[at[i] * NB + y] - A[at[i] * NB + x]).slice(0, 4), S = o.reduce((s2, k) => s2 + A[at[i] * NB + k], 0); o.forEach((k, q) => { I[i * 4 + q] = k; W[i * 4 + q] = A[at[i] * NB + k] / S; }); }
   return { I, W };
 }
-export const armModel = (s: ArmSpec) => model(s.name, armSDF(s), { min: [-0.075, -0.066, -s.fore * 0.62 - 0.045], max: [0.105, 0.066, 0.198], cell: [0.0034, 0.0034, 0.0036], aoScale: 0.012 });
+export const armModel = (s: ArmSpec) => model(s.name, armSDF(s), { min: [-0.075, -0.066, -s.fore * 0.62 - 0.045], max: [0.105, 0.066, 0.198], cell: [0.0026, 0.0026, 0.0028], aoScale: 0.010 });
 export class Arm {
   readonly mesh: THREE.SkinnedMesh; private bones: THREE.Bone[]; private m = new THREE.Matrix4(); private hand = new THREE.Matrix4(); private flip: number;
   constructor(readonly spec: ArmSpec, mat: THREE.Material, left = false) {

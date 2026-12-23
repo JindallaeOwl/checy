@@ -54,6 +54,9 @@ export function solidMaterial(o: SolidOpts) {
       #endif
       uniform vec3 uTone,uKey; uniform float uId,uEdge,uGrain,uSpec,uFrost; uniform sampler2D uShadow,tSq; uniform mat4 uShadowM;
       uniform vec3 uCandleP[3]; uniform float uCandleI[3];
+      #ifdef WOOD
+      uniform vec4 uPress[12]; uniform vec2 uPressK[12]; uniform float uPressOn;
+      #endif
       float shadow(vec3 p,vec3 n){
         vec4 s=uShadowM*vec4(p+n*.004,1.); vec3 c=s.xyz*.5+.5; if(any(lessThan(c,vec3(0.)))||any(greaterThan(c,vec3(1.)))) return 1.;
         float r=0.; for(int i=0;i<4;i++){ vec2 o=vec2(float(i&1)-.5,float(i>>1)-.5)*1.4/1024.; r+=step(c.z-.0012,texture(uShadow,c.xy+o).r);} return r*.25;
@@ -113,6 +116,9 @@ export function solidMaterial(o: SolidOpts) {
             if(L.a>.5){ float j=texture(tNoise,vP.xz*9.).b*.16+texture(tNoise,vP.xz*31.).b*.07, k=m+j-.115; if(k<.415) discard; if(k<.445) v=.4; } // 부서진 칸은 가장자리만 들쭉날쭉 남는다
             float dot_=1.-smoothstep(.13,.34,r), ring=smoothstep(.27,.40,m); float k=L.r*dot_+L.g*ring+L.b*(1.-smoothstep(.30,.62,r)); float w=.86+.14*sin(uTime*4.2-r*5.);
             v=mix(v,5.,clamp(k*w,0.,1.)*.92); v-=1.5*(L.r+L.g)*(1.-clamp(k*1.6,0.,1.))*smoothstep(2.6,3.6,v); g=mix(g,1.35,clamp(k,0.,1.)); }
+        #endif
+        #ifdef WOOD
+          if(uPressOn>.01&&vP.z<-.2){ float o=0.; for(int i=0;i<12;i++){ if(uPressK[i].x<.01) continue; vec2 a=uPress[i].xy,b=uPress[i].zw-a,p=vP.xz-a; float r=max(length(p-b*clamp(dot(p,b)/dot(b,b),0.,1.))-uPressK[i].y,0.)/.011; o=max(o,uPressK[i].x*exp(-r*r)); } v*=1.-.82*o; } // 손이 닿은 자리의 그늘
         #endif
         emit(max(v,.0),g,uId,edge,n);
       }`,

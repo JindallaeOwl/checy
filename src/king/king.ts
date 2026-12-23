@@ -7,7 +7,7 @@ import { bandTexture, chestTexture } from './embroidery';
 import { FIRE, makeSolids } from './solids';
 import { LiveCloth, meshNormals, type KingData, tuck } from './runtime';
 import { Arm, KINGARM } from '../hand/hand';
-import type { V } from '../hand/rig';
+import { chain, FINGERS, type V } from '../hand/rig';
 import { idleAct, type Act } from './act';
 import { makeGem } from './gem';
 import ClothWorker from './cloth.worker?worker&inline';
@@ -117,7 +117,14 @@ export class King {
     try { this.w = new ClothWorker(); this.w.onmessage = (ev) => this.receive(ev.data); this.w.onerror = (er) => { console.warn('천 워커를 못 켜서 여기서 푼다', er.message); this.fallback(); }; this.w.postMessage({ init: d }); } catch (er) { console.warn(er); this.fallback(); }
   }
   private fallback() { this.w = null; this.local = new LiveCloth(this.data); this.spare = new ArrayBuffer(this.n * 36); this.busy = false; if (this.pending) this.show(this.pending); }
-  private show(a: Act) { this.applyPose(a.pose); const j = solveJoints(a.pose); for (const s of [0, 1] as const) this.arms[s].set(j.sh[s] as V, j.el[s] as V, j.wr[s] as V, a.q[s], a.fingers[s]); this.magic(a); a.shown?.(); this.pending = null; }
+  private show(a: Act) { this.applyPose(a.pose); const j = solveJoints(a.pose); for (const s of [0, 1] as const) this.arms[s].set(j.sh[s] as V, j.el[s] as V, j.wr[s] as V, a.q[s], a.fingers[s]); this.press(a, j.wr); this.magic(a); a.shown?.(); this.pending = null; }
+  /** 손이 탁자에 닿은 만큼 그 밑에 그늘을 깐다 */
+  private press(a: Act, wr: [V, V]) {
+    let on = 0; const p = new THREE.Vector3(), q = new THREE.Vector3(), at = (v: V, s: number, o: THREE.Vector3) => o.set(s ? -v[0] : v[0], v[1], v[2]).applyQuaternion(a.q[s]).add(p0.set(...wr[s])), p0 = new THREE.Vector3();
+    for (const s of [0, 1]) for (let f = 0; f < 6; f++) { const c = f ? chain(f - 1, a.fingers[s][f - 1]).p : null, r = f ? FINGERS[f - 1].r[2] * 0.7 : 0.024; at(c ? c[f > 1 ? 1 : 2] : [0.004, -0.015, 0.022], s, p); at(c ? c[3] : [0, -0.011, 0.078], s, q);
+      const gap = Math.max(0, Math.min(p.y, q.y) - (f ? FINGERS[f - 1].r[3] : 0.002)), k = p.z > -0.53 && q.y > -0.02 ? Math.exp(-((gap / 0.014) ** 2)) : 0, i = s * 6 + f; shared.uPress.value[i].set(p.x, p.z, q.x, q.z); shared.uPressK.value[i].set(k, r); on = Math.max(on, k); }
+    shared.uPressOn.value = on;
+  }
   private magic(a: Act) {
     this.uAura.value = a.aura ?? 0;
     const g = a.gem; this.gem.visible = !!g; this.gemK = g ? g.k : 0; if (g) this.gem.position.set(...g.p);

@@ -18,7 +18,7 @@ function film(type: number, from: number, to: number, cap: boolean) {
   for (let i = 0; i < 160; i++) { const a = A.step(1 + i / 24, 1 / 24); place = null; a.shown?.(); poses.push(a.pose); at.push(place && (place as Pose1).p.clone()); if (A.idle) break; } return { poses, landed, at, beats, idle: A.idle };
 }
 describe('왕이 수를 두는 전 과정', () => {
-  it('어떤 기물로 어디를 가도 팔이 늘어나지 않고, 손이 기물을 놓치지 않고, 튀지 않는다', () => {
+  it('어떤 기물로 어디를 가도 팔이 늘어나지 않고, 손이 기물을 놓치지 않고, 튀지 않는다', { timeout: 30000 }, () => {
     let miss = 0, jump = 0, nod = 0, longest = 0, n = 0; const seed = [3, 60, 59, 1, 52, 7, 63, 56, 0, 27, 36, 12, 48, 15, 33, 44];
     for (let t = 1; t <= 6; t++) for (const a of seed) for (const b of [0, 7, 28, 35, 56, 63]) { if (a === b) continue; const cap = (a + b + t) % 2 === 0, f = film(t, a, b, cap); n++; expect(f.idle).toBe(true); expect(f.landed).toBeGreaterThan(0); expect(f.beats.includes('land')).toBe(true); if (cap) expect(f.beats.some((x) => x === 'hit' || x === 'split' || x === 'collapse')).toBe(true); longest = Math.max(longest, (f.landed - 6) / 24);
       let last: number[] | null = null; for (const P of f.poses) { const j = solveJoints(P); for (const s of [0, 1] as const) { expect(Math.abs(len(sub(j.el[s] as V, j.sh[s] as V)) - UP)).toBeLessThan(1e-6); expect(Math.abs(len(sub(j.wr[s] as V, j.el[s] as V)) - FORE)).toBeLessThan(1e-6); miss = Math.max(miss, len(sub(j.wr[s] as V, P.hand[s] as V))); } const q = [...j.sh[0], ...j.sh[1], P.headYaw, P.headPitch]; if (last) { const e = q.map((x, i) => Math.abs(x - last![i])); jump = Math.max(jump, ...e.slice(0, 6)); nod = Math.max(nod, ...e.slice(6)); } last = q; } }

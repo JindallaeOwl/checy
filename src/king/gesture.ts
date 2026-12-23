@@ -16,11 +16,14 @@ const OPEN: HandPose = [[-0.10, -0.05, 0.10, 0.12], [0.06, 0.10, 0.16, 0.10], [0
 const CUP: HandPose = [[0.02, -0.02, 0.18, 0.18], [0.08, 0.24, 0.30, 0.18], [0.01, 0.30, 0.34, 0.20], [-0.05, 0.32, 0.36, 0.22], [-0.12, 0.34, 0.38, 0.24]];
 const JAW: HandPose = [[-0.12, -0.22, 0.10, 0.16], [0.05, 0.12, 0.30, 0.18], [0, 0.95, 1.25, 0.60], [-0.01, 1.12, 1.35, 0.66], [-0.02, 1.20, 1.38, 0.70]];
 const WRAP: HandPose = [[0.12, 0.05, 0.20, 0.18], [0.02, 0.24, 0.34, 0.20], [0, 0.28, 0.40, 0.24], [-0.01, 0.32, 0.44, 0.26], [-0.03, 0.36, 0.46, 0.28]];
-const PLANT: HandPose = [[-0.16, -0.24, 0.10, 0.10], [0.13, 0.10, 0.14, 0.12], [0.02, 0.10, 0.16, 0.12], [-0.08, 0.10, 0.16, 0.12], [-0.20, 0.10, 0.14, 0.12]];
+/** 체중을 실어 짚은 손: 손끝이 눌려 끝마디가 살짝 젖혀진다. 뿌리 굽힘은 손바닥과 손끝이 함께 탁자에 닿게 맞춘 값(tests/plant) */
+const PRESS: HandPose = [[-0.10, -0.357, 0.06, 0], [0.13, -0.024, 0.16, -0.10], [0.03, -0.049, 0.168, -0.10], [-0.07, -0.078, 0.176, -0.10], [-0.18, -0.121, 0.184, -0.10]];
 const STOP: HandPose = [[-0.05, -0.05, 0.02, 0.04], [0.03, -0.02, 0.05, 0.04], [0, -0.04, 0.04, 0.04], [-0.02, -0.01, 0.06, 0.05], [-0.05, 0.02, 0.08, 0.06]];
 const CLAP: HandPose = [[0.12, -0.28, 0.10, 0.10], [0, 0.12, 0.16, 0.10], [0, 0.12, 0.17, 0.10], [0, 0.14, 0.18, 0.11], [0, 0.16, 0.20, 0.12]];
 // ---- 자세
 const mir = (v: V): V => [-v[0], v[1], v[2]], both = (w: V, f: V, b: V, e: V, h: HandPose): Pick<Frame, 'w' | 'q' | 'f' | 'el'> => ({ w: [w, mir(w)], q: [aim(f, b), aim(mir(f), mir(b))], f: [h, h], el: [e, mir(e)] });
+/** 손바닥을 탁자에 붙인 손의 방향. 안쪽으로 돌린 각도, 손끝을 숙인 각도, 새끼 쪽으로 기운 각도 */
+const palmDown = (yaw: number, pitch: number, roll: number): [V, V] => { const Y = new THREE.Vector3(0, 1, 0); return [[0, -Math.sin(pitch), Math.cos(pitch)], [Math.sin(roll), Math.cos(roll), 0]].map((v) => new THREE.Vector3(...v).applyAxisAngle(Y, yaw).toArray() as V) as [V, V]; };
 const st = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }, ten = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * t * (10 + t * (6 * t - 15)); };
 const off = (v: V, x: number, y: number, z: number): V => [v[0] + x, v[1] + y, v[2] + z];
 export type Cue = 'clap' | 'gem' | 'poof';
@@ -29,11 +32,11 @@ const CLAPS = [0.98, 1.86, 2.78], G: Record<GestureName, Gesture> = {
   // 여유
   invite: { in: 0.85, hold: 1.65, at: (t) => { const k = ten((t - 0.62) / 0.75), a: V = [-0.120 - 0.075 * k, 0.225 + 0.016 * Math.sin(k * Math.PI) - 0.010 * k, -0.560 + 0.105 * k]; return { ...REST, w: [a, REST.w[1]], q: [aim([0.34 - 0.27 * k, 0.16 - 0.06 * k, 0.92 + 0.08 * k], [-0.24 - 0.04 * k, -0.78, -0.52]), REST_Q[1]], f: [mixPose(WRAP, OPEN, st((t - 0.35) / 0.6)), RELAX], el: [[-0.55, -1, 0], REST.el[1]], lean: 0.05 * k, twist: 0.05 * k, pitch: 0.07 * Math.sin(st((t - 0.7) / 0.9) * Math.PI), roll: -0.03 * k }; } },
   crystal: { in: 0.95, hold: 7, cues: [{ t: 0.9, k: 'gem' }, { t: 7.75, k: 'poof' }], at: (t) => { const c = st((t - 7.55) / 0.22), u = 0.004 * Math.sin(t * 1.3); return { ...REST, w: [[-0.205, 0.225 + u, -0.560], REST.w[1]], q: [aim([0.26, 0.22 + 0.02 * Math.sin(t * 0.9), 0.94], [-0.22, -0.85, -0.46]), REST_Q[1]], f: [mixPose(CUP, mixPose(CUP, JAW, 0.85), c), RELAX], el: [[-0.30, -1, 0.08], REST.el[1]], lean: 0.02, pitch: 0.10, yaw: -0.10, gem: st((t - 0.9) / 0.9) * (1 - st((t - 7.62) / 0.16)) }; } },
-  table: { in: 0.85, at: (t) => { const p = (a: number) => 0.05 * Math.max(0, Math.sin(t * 6.2 + a)) * st((Math.sin(t * 0.72) - 0.72) / 0.12), F: HandPose = PLANT.map((c, i) => (i ? [c[0], c[1] - 3.4 * p(-i * 0.85), c[2] + 0.12, c[3]] : c)) as HandPose; const b = both([-0.292, 0.040, -0.462], [0.16, -0.03, 1], [0, 1, 0.03], [-1, 0.02, -0.15], PLANT); return { ...REST, ...b, f: [F, PLANT], lean: 0.07, push: [0.02, 0.02], pitch: -0.05 }; } },
+  table: { in: 0.85, at: (t) => { const p = (a: number) => 0.05 * Math.max(0, Math.sin(t * 6.2 + a)) * st((Math.sin(t * 0.72) - 0.72) / 0.12), F: HandPose = PRESS.map((c, i) => (i ? [c[0], c[1] - 3.4 * p(-i * 0.85), c[2], c[3]] : c)) as HandPose; const b = both([-0.258, 0.0246, -0.470], ...palmDown(0.52, 0.12, -0.06), [-1, 0.02, -0.40], PRESS); return { ...REST, ...b, f: [F, PRESS], lean: 0.07, push: [0.02, 0.02], pitch: -0.05 }; } },
   // 고민
   pray: { in: 0.95, at: (t) => { const u = 0.003 * Math.sin(t * 1.1); return { ...REST, ...both([-0.0225, 0.300 + u, -0.580], [0.004, 1, -0.14], [-1, 0, 0], [-1, -0.62, 0.05], FLAT), lean: 0.075, pitch: 0.36 + 0.012 * Math.sin(t * 0.8) }; } },
   // 불리
-  loom: { in: 0.95, at: (t) => { const u = 0.010 * Math.sin(t * 0.9); return { ...REST, ...both([-0.285, 0.045, -0.445], [-0.22, -0.05, 1], [0.05, 1, 0.06], [-1, 0.10, -0.55], PLANT), lean: 0.40 + u, push: [0.045, 0.045], pitch: -0.20, yaw: 0.015 * Math.sin(t * 0.6) }; } },
+  loom: { in: 0.95, at: (t) => { const u = 0.010 * Math.sin(t * 0.9); return { ...REST, ...both([-0.272, 0.0246, -0.470], ...palmDown(0.68, 0.12, -0.06), [-1, 0.35, -0.50], PRESS), lean: 0.40 + u, push: [0.045, 0.045], pitch: -0.20, yaw: 0.015 * Math.sin(t * 0.6) }; } },
   // 큰 기물을 잡고
   halt: { in: 0.72, hold: 2.1, at: (t) => { const k = Math.exp(-t * 3.2) * Math.sin(t * 9) * 0.012; return { ...REST, w: [[-0.262, 0.470, -0.600 + k], REST.w[1]], q: [aim([-0.05, 1, 0.02 + k * 3], [0.10, 0.03, -1]), REST_Q[1]], f: [STOP, RELAX], el: [[-0.62, -1, 0.12], REST.el[1]], lean: -0.012, twist: 0.05, push: [0.02, 0], pitch: 0.03, yaw: 0, roll: 0.02 }; } },
   clap: { in: 0.8, hold: 2.75, cues: CLAPS.map((t) => ({ t, k: 'clap' as const })), at: (t) => { // 느리게 벌렸다가 빠르게 마주친다. 부딪힌 뒤 잠깐 머문다
