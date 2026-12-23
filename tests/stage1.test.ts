@@ -8,7 +8,10 @@ describe('화면', () => {
   it.each(SCREENS)('%s: 정수배 확대이고 화면을 빈틈없이 덮는다', (_n, w, h, d) => {
     const r = pickResolution(w, h, d); expect(Number.isInteger(r.scale)).toBe(true);
     expect(r.w * r.scale).toBeGreaterThanOrEqual(Math.round(w * d)); expect(r.h * r.scale).toBeGreaterThanOrEqual(Math.round(h * d));
-    expect(Math.min(r.w, r.h)).toBeGreaterThan(420); expect(Math.min(r.w, r.h)).toBeLessThan(850);
+    expect(Math.min(r.w, r.h)).toBeGreaterThan(420); expect(Math.min(r.w, r.h)).toBeLessThan(1120);
+  });
+  it.each([['넓은 브라우저 창', 1917, 946, 1, 1], ['전체 화면', 1920, 1080, 1, 1], ['글자 125%', 1534, 757, 1.25, 1], ['노트북', 1440, 900, 1, 1], ['QHD 전체 화면', 2560, 1440, 1, 2], ['폰', 390, 844, 3, 2], ['안드로이드', 360, 800, 3, 2], ['아이패드', 820, 1180, 2, 3]])('%s: 모니터에서는 짧은 변이 560 아래로 떨어지지 않고, 폰과 태블릿의 부담은 늘지 않는다', (_n, w, h, d, k) => {
+    const r = pickResolution(w, h, d); expect(r.scale).toBe(k); if (d < 2) expect(Math.min(r.w, r.h)).toBeGreaterThanOrEqual(560); expect(pickResolution(w, h, d, 600, 1).scale).toBe(k + 1);
   });
   it.each(SCREENS)('%s: 앉은 자세와 숙인 자세 모두 보드가 잘리지 않는다', (_n, w, h) => {
     const P = solvePoses(w / h, FRAME, BOARD_TOP);
