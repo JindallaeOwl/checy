@@ -1,0 +1,96 @@
+import * as THREE from 'three';
+import { GOUT, shared } from './shared';
+/** 보드 한 칸의 크기 */ const SQ = 0.058;
+
+export interface SolidOpts {
+  id: number; edge?: number; /** 그늘 / 중간 / 밝은 면의 톤 (0..5) */ tone: [number, number, number];
+  grain?: number; spec?: number; kind: 'WOOD' | 'STONE' | 'WAX' | 'METAL' | 'SNOW' | 'LEATHER' | 'PIECE' | 'CLOTH'; /** 왕 쪽 조명을 받는다 */ king?: boolean;
+}
+/** 탁자 위 물체용 재질: 톤 3단 램프 + 달빛 그림자 + 촛불 + 구워 둔 AO */
+export function solidMaterial(o: SolidOpts) {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    defines: { [o.kind]: 1, ...(o.king ? { uKey: 'uKeyK', uShadow: 'uShadowK', uShadowM: 'uShadowMK' } : {}) },
+    uniforms: {
+      ...shared, uTone: { value: new THREE.Vector3(...o.tone) }, uId: { value: o.id }, uEdge: { value: o.edge ?? 1 },
+      uGrain: { value: o.grain ?? 1 }, uSpec: { value: o.spec ?? 0 },
+    },
+    vertexShader: /* glsl */ `
+      in float ao; 
+      #ifdef USE_INSTANCING
+      in vec2 iTone;
+      #endif
+      #include <skinning_pars_vertex>
+      out vec3 vP,vN,vL; out float vAO; out vec2 vI;
+      void main(){
+        mat4 m=modelMatrix; vI=vec2(0.);
+        #ifdef USE_INSTANCING
+        m=modelMatrix*instanceMatrix; vI=iTone;
+        #endif
+        #ifdef USE_SKINNING
+        m=skinWeight.x*getBoneMatrix(skinIndex.x)+skinWeight.y*getBoneMatrix(skinIndex.y)+skinWeight.z*getBoneMatrix(skinIndex.z)+skinWeight.w*getBoneMatrix(skinIndex.w);
+        #endif
+        vec4 w=m*vec4(position,1.); vP=w.xyz; vL=position; vN=normalize(mat3(m)*normal); vAO=ao;
+        gl_Position=projectionMatrix*viewMatrix*w;
+      }`,
+    fragmentShader: GOUT + /* glsl */ `
+      in vec3 vP,vN,vL; in float vAO; in vec2 vI;
+      uniform vec3 uTone,uKey; uniform float uId,uEdge,uGrain,uSpec; uniform sampler2D uShadow,tSq; uniform mat4 uShadowM;
+      uniform vec3 uCandleP[2]; uniform float uCandleI[2];
+      float shadow(vec3 p,vec3 n){
+        vec4 s=uShadowM*vec4(p+n*.004,1.); vec3 c=s.xyz*.5+.5; if(any(lessThan(c,vec3(0.)))||any(greaterThan(c,vec3(1.)))) return 1.;
+        float r=0.; for(int i=0;i<4;i++){ vec2 o=vec2(float(i&1)-.5,float(i>>1)-.5)*1.4/1024.; r+=step(c.z-.0012,texture(uShadow,c.xy+o).r);} return r*.25;
+      }
+      void main(){
+        float edge=uEdge;
+        vec3 n=normalize(vN), e=normalize(cameraPosition-vP); vec3 tone=uTone+vI.x; float g=uGrain;
+        float tex=0.;
+        #ifdef WOOD
+          float pl=floor(vP.z/.187+.33); vec2 q=vec2(vP.x*.55+pl*.37,vP.z*7.+vP.y*5.+pl*.13);
+          float w=texture(tNoise,q*vec2(1.,.5)).g; 
+          float ring=abs(fract(w*7.+texture(tNoise,vP.xz*.7+pl*.2).r*3.)-.5)*2.;
+          tex=-.55*smoothstep(.72,.95,ring)+.28*smoothstep(.60,.85,texture(tNoise,q*vec2(2.2,1.7)).b);
+          n=normalize(n+vec3(0.,0.,(w-.5)*.35));
+        #endif
+        #ifdef STONE
+          vec3 l=vP*vec3(1.,1.,1.)+vec3(vI.y*3.7,0.,vI.y*1.9);
+          vec2 lu=l.xz+vec2(l.y*.83,l.y*.57); float vein=texture(tNoise,lu*2.6).a, fine=texture(tNoise,vec2(l.x+l.z*.31,l.y*1.3+l.z*.95)*8.).b;
+          tex=.50*smoothstep(.80,.90,vein)*vI.x*.8 + (fine-.5)*.45;
+        #endif
+        #ifdef PIECE
+          vec2 lp=vec2(vL.x+vL.z*.7,vL.y+vL.z*.2); tex=(texture(tNoise,lp*9.).b-.5)*.35-.45*smoothstep(.82,.92,texture(tNoise,lp*5.+uId*.13).a);
+        #endif
+        #ifdef CLOTH
+          tex=vL.z<-.325?(texture(tNoise,vec2(vL.x*14.,vL.z*5.)).b-.5)*.5:vL.z<-.075&&vL.z>-.275?.25:(texture(tNoise,vL.xz*11.).g-.5)*.55;
+        #endif
+        #ifdef METAL
+          tex=(texture(tNoise,vP.xz*6.+vP.y*4.).g-.5)*.8;
+        #endif
+        #ifdef LEATHER
+          tex=(texture(tNoise,vP.xy*2.2+vP.z*.7).g-.5)*.7+.35*smoothstep(.70,.80,texture(tNoise,vP.xy*vec2(1.1,3.4)+.3).a);
+        #endif
+        #ifdef SNOW
+          tex=-.55*smoothstep(.55,.75,texture(tNoise,vP.xz*3.5).b);
+        #endif
+        float sh=shadow(vP,n);
+        float key=max(dot(n,uKey),0.)*sh;
+        float shade=key*.92+.16*(.55+.45*n.y);
+        #ifdef WAX
+          shade+=.30*smoothstep(-.06,.02,vL.y-.03)*step(.01,uCandleI[int(vI.y)]);
+        #endif
+        float cs=0.; shade=min(shade,1.);
+        for(int i=0;i<2;i++){ vec3 d=uCandleP[i]-vP; float r2=dot(d,d); vec3 l=d*inversesqrt(r2);
+          float a=uCandleI[i]/(1.+r2*55.); shade+=a*max(dot(n,l)*.85+.15,0.); cs+=a*pow(max(dot(n,normalize(l+e)),0.),40.); }
+        shade*=mix(.25,1.,vAO);
+        float sp=(pow(max(dot(n,normalize(uKey+e)),0.),48.)*sh+cs)*uSpec;
+        float v= shade<.5 ? mix(tone.x,tone.y,shade*2.) : mix(tone.y,tone.z,min((shade-.5)*2.,2.6));
+        v+=tex+sp*2.6;
+        #ifdef STONE
+          if(uId>11.5){ vec2 q=vP.xz/${SQ.toFixed(3)}+4.; vec4 L=texelFetch(tSq,ivec2(clamp(q,0.,7.99)),0); vec2 c=abs(fract(q)-.5); float m=max(c.x,c.y), r=length(c);
+            float dot_=1.-smoothstep(.13,.34,r), ring=smoothstep(.27,.40,m); float k=L.r*dot_+L.g*ring+L.b*(1.-smoothstep(.30,.62,r)); float w=.86+.14*sin(uTime*4.2-r*5.);
+            v=mix(v,5.,clamp(k*w,0.,1.)*.92); v-=1.5*(L.r+L.g)*(1.-clamp(k*1.6,0.,1.))*smoothstep(2.6,3.6,v); g=mix(g,1.35,clamp(k,0.,1.)); }
+        #endif
+        emit(max(v,.0),g,uId,edge,n);
+      }`,
+  });
+}

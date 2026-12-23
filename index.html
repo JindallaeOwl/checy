@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>은가면의 왕</title>
+<meta name="claude:search" content="A dithered first-person 3D chess table on a snowy mountain ridge at night, drawn in six navy-to-white tones. Tap to clear the blizzard, then pick up a piece and slam it down against a silver-masked king. Capture his king to win.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#333645">
+<style>
+html,body{margin:0;height:100%;background:#333645;overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;
+touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:absolute;left:0;top:0;display:block;image-rendering:crisp-edges;image-rendering:pixelated;touch-action:none;outline:none}
+#fail{position:absolute;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:none;place-items:center;color:#e5e9f4;font:16px/1.6 sans-serif;padding:24px;text-align:center}
+#gear{position:absolute;right:calc(6px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));width:44px;height:44px;padding:0;border:0;background:none;display:grid;place-content:center;gap:4px;cursor:pointer}
+#gear i{display:block;width:18px;height:2px;background:#e5e9f4;outline:1px solid #0f1220}#gear i:nth-child(2){width:12px;justify-self:end}
+#prefs{position:absolute;right:calc(10px + env(safe-area-inset-right));top:calc(52px + env(safe-area-inset-top));background:#0f1220;border:2px solid #e5e9f4;min-width:216px}
+#prefs[hidden]{display:none}#prefs button{display:flex;justify-content:space-between;gap:24px;width:100%;min-height:44px;align-items:center;padding:0 14px;border:0;border-top:1px solid #333645;background:none;color:#bdc2d0;font:15px/1 sans-serif;cursor:pointer}
+#prefs button:first-child{border-top:0}#prefs b{font-weight:600;color:#0f1220;background:#e5e9f4;padding:5px 9px}#prefs button[aria-pressed=false] b{color:#bdc2d0;background:#333645}
+button:focus-visible{outline:2px solid #e5e9f4;outline-offset:-4px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="설산 달밤의 체스 테이블"></canvas>
+<p id="fail">이 기기에서는 WebGL2를 쓸 수 없어 화면을 그리지 못합니다.</p>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

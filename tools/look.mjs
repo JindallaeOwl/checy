@@ -1,0 +1,4 @@
+import { createServer } from 'vite'; import { createRequire } from 'node:module'; import { execSync } from 'node:child_process';
+const pw = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright'), sv = await createServer({ server: { port: 5188 }, logLevel: 'error' }); await sv.listen();
+const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 1820, height: 1120 } }); p.on('pageerror', (e) => { console.log('ERR', e.message); process.exit(1); });
+await p.goto('http://localhost:5188/tools/look.html'); await p.waitForFunction(() => window.__ok, null, { timeout: 100000 }); await p.locator('#c').screenshot({ path: 'shots/_look.png' }); await b.close(); await sv.close();
