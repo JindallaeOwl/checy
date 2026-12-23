@@ -20,6 +20,7 @@ export function lathe(prof: [number, number][]) {
     return inside ? -d : d;
   };
 }
+export interface Grid { n: number[]; min: number[]; cell: number[]; cells: Int32Array; bits: Uint8Array; P: number[]; T: number[] }
 export interface BakeOpts { min: [number, number, number]; max: [number, number, number]; cell: [number, number, number]; aoScale?: number; occluder?: SDF }
 export function bake(f: SDF, o: BakeOpts): THREE.BufferGeometry {
   const n = [0, 1, 2].map((i) => Math.ceil((o.max[i] - o.min[i]) / o.cell[i])), [nx, ny, nz] = n;
@@ -88,5 +89,8 @@ export function bake(f: SDF, o: BakeOpts): THREE.BufferGeometry {
   }
   const G = new THREE.BufferGeometry();
   G.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); G.setAttribute('ao', new THREE.BufferAttribute(ao, 1));
+  // 저장할 때 쓰는 격자 정보: 정점이 놓인 칸과, 그 칸에서 시작하는 세 모서리의 안팎. 이것만으로 삼각형을 되살린다
+  const cells = Int32Array.from(cellV.keys()), bits = Uint8Array.from(cells, (q) => { const a = V[q] < 0, i = q % sx; return +a | (i < nx && a !== V[q + 1] < 0 ? 2 : 0) | (a !== V[q + sx] < 0 ? 4 : 0) | (a !== V[q + sx * sy] < 0 ? 8 : 0); });
+  G.userData.grid = { n, min: o.min, cell: o.cell, cells, bits, P, T } satisfies Grid;
   return G;
 }

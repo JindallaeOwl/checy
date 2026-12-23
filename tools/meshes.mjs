@@ -1,0 +1,7 @@
+// 메시마다의 삼각형 수. node tools/meshes.mjs
+import { createServer } from 'vite'; import { createRequire } from 'node:module'; import { execSync } from 'node:child_process';
+const pw = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright'), port = 5990 + (Math.random() * 9 | 0);
+const sv = await createServer({ server: { port, hmr: false, ws: false }, logLevel: 'error' }); await sv.listen(); const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => window.__stage, null, { timeout: 40000 });
+console.log(await p.evaluate(async () => { const S = window.__stage; S.halt(); S.shot({}); await new Promise((q) => setTimeout(q, 800)); S.step(0.02); const o = [], g0 = S.game.root.parent; g0.traverseVisible((m) => { if (!m.isMesh && !m.isPoints && !m.isLine) return; const g = m.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); let path = '', q = m; while (q && q !== g0) { path = q.parent.children.indexOf(q) + '.' + path; q = q.parent; } o.push([Math.round(n), path, m.layers.mask, m.isInstancedMesh ? 'x' + m.count : '', m.frustumCulled ? 'cull' : '', m.renderOrder, m.material.uniforms?.uId?.value ?? '', m.name]); }); o.sort((a, b) => b[0] - a[0]); return o.slice(0, 60).map((x) => x.join('\t')).join('\n') + '\n' + o.length; }));
+await b.close(); await sv.close(); process.exit(0);

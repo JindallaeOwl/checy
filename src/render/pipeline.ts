@@ -3,6 +3,7 @@ import { BN_DATA, BN_SIZE } from '../generated/bluenoise';
 import { paletteRGB } from './palette';
 import { shared } from './shared';
 import type { Res } from './resolution';
+import { ShadowMap } from './shadow';
 
 const POST = /* glsl */ `
 precision highp float; precision highp sampler2D;
@@ -79,7 +80,8 @@ void main(){
 export class Pipeline {
   readonly renderer: THREE.WebGLRenderer;
   private rt!: THREE.WebGLRenderTarget;
-  private shadows: { rt: THREE.WebGLRenderTarget; cam: THREE.OrthographicCamera }[] = [];
+  readonly shadows: ShadowMap[] = []; private casters: THREE.Mesh[] = [];
+  /** 카메라마다 안 보이는 덩어리를 미리 끈다 */ cull: ((cam: THREE.Camera) => void) | null = null;
   private shadowMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
   private post: THREE.ShaderMaterial;
   private quad: THREE.Mesh;
@@ -112,14 +114,14 @@ export class Pipeline {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post);
     this.quad.frustumCulled = false; this.qScene.add(this.quad);
 
-    const S = 1024, make = (dir: THREE.Vector3, at: THREE.Vector3, half: number, layer: number, tex: { value: THREE.Texture | null }, mat: { value: THREE.Matrix4 }) => {
-      const rt = new THREE.WebGLRenderTarget(S, S, { depthTexture: new THREE.DepthTexture(S, S, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-      const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.5, 5.5);
-      cam.position.copy(dir).multiplyScalar(3).add(at); cam.lookAt(at); cam.updateMatrixWorld(); cam.layers.set(layer);
-      tex.value = rt.depthTexture; mat.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.shadows.push({ rt, cam });
+    const make = (dir: THREE.Vector3, at: THREE.Vector3, half: number, layer: number, tex: { value: THREE.Texture | null }, mat: { value: THREE.Matrix4 }) => {
+      const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.5, 5.5), s = new ShadowMap(cam, layer);
+      cam.position.copy(dir).multiplyScalar(3).add(at); cam.lookAt(at); cam.updateMatrixWorld();
+      tex.value = s.texture; mat.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.shadows.push(s);
     };
     make(shared.uKey.value, new THREE.Vector3(), 1.05, 1, shared.uShadow, shared.uShadowM);
     make(shared.uKeyK.value, new THREE.Vector3(0, 0.33, -0.85), 0.66, 2, shared.uShadowK, shared.uShadowMK);
+    canvas.addEventListener('webglcontextrestored', () => this.shadows.forEach((s) => s.reset()));
   }
   get uniforms() { return this.post.uniforms; }
 
@@ -140,29 +142,29 @@ export class Pipeline {
   /** 거울 속 장면을 작게 그려 둔다. 결과는 외곽선 없는 명암 */
   mirror(scene: THREE.Scene, eye: THREE.Vector3, at: THREE.Vector3, fov: number) {
     const m = (this.mir ??= new THREE.WebGLRenderTarget(180, 220, { count: 2, depthTexture: new THREE.DepthTexture(180, 220, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.UnsignedByteType })), c = this.mcam, r = this.renderer;
-    c.fov = fov; c.position.copy(eye); c.lookAt(at); c.updateProjectionMatrix(); c.updateMatrixWorld(); r.setRenderTarget(m); r.clear(true, true, false); r.render(scene, c); r.setRenderTarget(null); return m.textures[0];
+    c.fov = fov; c.position.copy(eye); c.lookAt(at); c.updateProjectionMatrix(); c.updateMatrixWorld(); this.cull?.(c); r.setRenderTarget(m); r.clear(true, true, false); r.render(scene, c); r.setRenderTarget(null); return m.textures[0];
   }
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
     const r = this.renderer, u = this.post.uniforms;
+    scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; // 네 번 그리는 동안 한 번만 계산한다
     // 그림자 두 장: 탁자(달빛)와 왕(주광)
-    scene.overrideMaterial = this.shadowMat;
-    for (const s of this.shadows) { r.setRenderTarget(s.rt); r.clear(true, true, false); r.render(scene, s.cam); }
-    scene.overrideMaterial = null;
+    const list = this.casters; list.length = 0; collect(scene, list);
+    scene.overrideMaterial = this.shadowMat; for (const s of this.shadows) s.render(r, scene, list); scene.overrideMaterial = null;
     // G-buffer
-    r.setRenderTarget(this.rt); r.clear(true, true, false); r.render(scene, cam);
+    if (!cam.parent && cam.matrixWorldAutoUpdate) cam.updateMatrixWorld(); this.cull?.(cam); r.setRenderTarget(this.rt); r.clear(true, true, false); r.render(scene, cam); scene.matrixWorldAutoUpdate = true;
     // 시선 고정 디더용 호모그래피
     const { w, h } = this.res, f = h / 2 / Math.tan((cam.fov * Math.PI) / 360);
-    const Kinv = new THREE.Matrix3().set(1 / f, 0, -w / 2 / f, 0, 1 / f, -h / 2 / f, 0, 0, -1);
-    const K = new THREE.Matrix3().set(f, 0, -w / 2, 0, f, -h / 2, 0, 0, -1);
-    const rot = (q: THREE.Quaternion) => new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q));
-    const ray = rot(cam.quaternion).multiply(Kinv);
-    u.uRay.value.copy(ray);
-    this.refs.forEach((q, i) => {
-      u['uH' + i].value.copy(K).multiply(rot(q.clone().invert())).multiply(ray);
-      u['uAx' + i].value.set(0, 0, -1).applyQuaternion(q);
-    });
+    const { K, Ki, R, m4, qi } = T; Ki.set(1 / f, 0, -w / 2 / f, 0, 1 / f, -h / 2 / f, 0, 0, -1); K.set(f, 0, -w / 2, 0, f, -h / 2, 0, 0, -1);
+    const ray = (u.uRay.value as THREE.Matrix3).setFromMatrix4(m4.makeRotationFromQuaternion(cam.quaternion)).multiply(Ki);
+    for (let i = 0; i < 2; i++) { const q = this.refs[i];
+      (u[i ? 'uH1' : 'uH0'].value as THREE.Matrix3).copy(K).multiply(R.setFromMatrix4(m4.makeRotationFromQuaternion(qi.copy(q).invert()))).multiply(ray);
+      (u[i ? 'uAx1' : 'uAx0'].value as THREE.Vector3).set(0, 0, -1).applyQuaternion(q);
+    }
     u.uNF.value.set(cam.near, cam.far);
     r.setRenderTarget(null); r.render(this.qScene, this.qCam);
   }
 }
 const chunk3 = (a: number[]) => Array.from({ length: a.length / 3 }, (_, i) => new THREE.Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]));
+const T = { K: new THREE.Matrix3(), Ki: new THREE.Matrix3(), R: new THREE.Matrix3(), m4: new THREE.Matrix4(), qi: new THREE.Quaternion() };
+/** 그림자를 드리우는(레이어 1, 2) 보이는 메시들 */
+function collect(o: THREE.Object3D, out: THREE.Mesh[]) { if (!o.visible) return; if ((o as THREE.Mesh).isMesh && o.layers.mask & 6) out.push(o as THREE.Mesh); for (const c of o.children) collect(c, out); }

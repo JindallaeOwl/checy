@@ -72,6 +72,6 @@ export class Arm {
     const back = new THREE.Vector3(0, 1, 0).applyQuaternion(q), seg = (o: V, z: V, hint: V) => { const x = unit(cross(hint, z)), y = cross(z, x); return this.m.set(x[0], y[0], z[0], o[0], x[1], y[1], z[1], o[1], x[2], y[2], z[2], o[2], 0, 0, 0, 1).clone().multiply(mir); };
     b[1].matrixWorld.copy(seg(E, unit(sub(Wr, E)), [back.x, back.y, back.z])); b[0].matrixWorld.copy(seg(S, unit(sub(E, S)), Math.abs(up[1]) > 0.2 ? (up[1] > 0 ? up : [-up[0], -up[1], -up[2]]) : [0, 1, 0]));
     for (let f = 0; f < 5; f++) { const c = chain(f, pose[f]); for (let k = 0; k < 3; k++) { const M = new THREE.Matrix4(); for (const [ax, a] of c.rots[k]) M.premultiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(...ax), a)); M.setPosition(...c.p[k]); b[3 + f * 3 + k].matrixWorld.multiplyMatrices(this.hand, M); } }
-    this.mesh.skeleton.update();
+    this.mesh.skeleton.update(); this.mesh.userData.rev = ((this.mesh.userData.rev as number | undefined) ?? 0) + 1;
   }
 }

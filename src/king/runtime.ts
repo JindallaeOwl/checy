@@ -1,5 +1,5 @@
 import { BASE, bodyDist, colliders, FORE, hit, lerpPose, type Col, solveJoints, type Pose, type V3 } from './body';
-import { Cloth } from './cloth';
+import { Cloth, hypot3 } from './cloth';
 import { buildClothes } from './garments';
 import { armFrames, setPins } from './drape';
 import { skin, skinMats, skinWeights } from './skin';
@@ -11,11 +11,14 @@ export class LiveCloth {
     const n = (this.n = d.pos.length / 3), rest = (this.rest = Float32Array.from(d.pos, (q) => q / 25000)), B = buildClothes(h), c = (this.c = new Cloth(B)), K = 4;
     const cu = c.garments.flatMap((g) => g.uv), cp = new Uint8Array(c.n); c.garments.forEach((g, k) => { for (let i = g.start; i < g.start + g.count; i++) cp[i] = k * 4 + (k === 1 ? (B.panel[i] ?? 0) + 1 : 0); });
     const ok = (a: number, b: number) => a >> 2 === b >> 2 && (a >> 2 !== 1 || (a & 3) === 1 || (b & 3) === 1 || a === b);
-    const near = (u: number, v: number, p: number, U: (i: number) => number, V: (i: number) => number, P: Uint8Array, N: number, k: number) => { const id: number[] = [], ds: number[] = []; for (let i = 0; i < N; i++) { if (!ok(p, P[i])) continue; const e = (U(i) - u) ** 2 + (V(i) - v) ** 2; if (ds.length < k || e < ds[ds.length - 1]) { let j = ds.length; while (j && ds[j - 1] > e) j--; ds.splice(j, 0, e); id.splice(j, 0, i); if (ds.length > k) { ds.pop(); id.pop(); } } } const w = ds.map((q) => 1 / (q + 1e-6)), s = w.reduce((a, b) => a + b, 0); return { id, w: w.map((q) => q / s) }; };
+    const rank = (U: (i: number) => number, N: number) => { const o = Uint32Array.from({ length: N }, (_, i) => i), k = Float64Array.from({ length: N }, (_, i) => U(i)); o.sort((a, b) => k[a] - k[b]); return { o, k: Float64Array.from(o, (i) => k[i]) }; };
+    // u 로 줄 세워 두고 양옆으로 넓혀 가며 찾는다. 거리가 같으면 번호가 앞선 점
+    const near = (u: number, v: number, p: number, R: { o: Uint32Array; k: Float64Array }, V: (i: number) => number, P: Uint8Array, k: number) => { const id: number[] = [], ds: number[] = [], { o, k: K } = R, N = o.length; let a = 0, b = N; while (a < b) { const m = (a + b) >> 1; if (K[m] < u) a = m + 1; else b = m; } let l = a - 1, r = a;
+      while (l >= 0 || r < N) { const dl = l >= 0 ? u - K[l] : Infinity, dr = r < N ? K[r] - u : Infinity, du = Math.min(dl, dr); if (ds.length === k && du * du > ds[k - 1]) break; const i = dl < dr ? o[l--] : o[r++]; if (!ok(p, P[i])) continue; const e = du ** 2 + (V(i) - v) ** 2; let j = ds.length; while (j && (ds[j - 1] > e || (ds[j - 1] === e && id[j - 1] > i))) j--; if (j < k) { ds.splice(j, 0, e); id.splice(j, 0, i); if (ds.length > k) { ds.pop(); id.pop(); } } } const w = ds.map((q) => 1 / (q + 1e-6)), s = w.reduce((a, b) => a + b, 0); return { id, w: w.map((q) => q / s) }; };
     const fu = (i: number) => d.uv[i * 2] / 30000, fv = (i: number) => d.uv[i * 2 + 1] / 30000;
-    for (let i = 0; i < c.n; i++) { const q = near(cu[i * 2], cu[i * 2 + 1], cp[i], fu, fv, d.panel, n, 3); for (let k = 0; k < 3; k++) { let s = 0; q.id.forEach((j, m) => (s += rest[j * 3 + k] * q.w[m])); c.x[i * 3 + k] = s; } }
+    const RF = rank(fu, n), RC = rank((j) => cu[j * 2], c.n); for (let i = 0; i < c.n; i++) { const q = near(cu[i * 2], cu[i * 2 + 1], cp[i], RF, fv, d.panel, 3); for (let k = 0; k < 3; k++) { let s = 0; q.id.forEach((j, m) => (s += rest[j * 3 + k] * q.w[m])); c.x[i * 3 + k] = s; } }
     this.wi = new Uint16Array(n * K); this.ww = new Float32Array(n * K);
-    for (let i = 0; i < n; i++) { const q = near(fu(i), fv(i), d.panel[i], (j) => cu[j * 2], (j) => cu[j * 2 + 1], cp, c.n, K); q.id.forEach((j, m) => { this.wi[i * K + m] = j; this.ww[i * K + m] = q.w[m]; }); }
+    for (let i = 0; i < n; i++) { const q = near(fu(i), fv(i), d.panel[i], RC, (j) => cu[j * 2 + 1], cp, K); q.id.forEach((j, m) => { this.wi[i * K + m] = j; this.ww[i * K + m] = q.w[m]; }); }
     this.wc = new Float32Array(c.n * 6); this.wf = new Float32Array(n * 6); this.now = c.x.slice(); this.was = c.x.slice(); this.fine = rest.slice(); c.over = true;
     for (let i = 0; i < n; i++) this.wf.set(skinWeights(d.panel[i] >> 2, fu(i), fv(i), [rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]]), i * 6);
     for (let i = 0; i < c.n; i++) this.wc.set(skinWeights(cp[i] >> 2, cu[i * 2], cu[i * 2 + 1], [c.x[i * 3], c.x[i * 3 + 1], c.x[i * 3 + 2]]), i * 6);
@@ -54,7 +57,7 @@ export class LiveCloth {
 }
 export function meshNormals(x: Float32Array, N: Float32Array, T: Uint16Array) {
   N.fill(0); for (let t = 0; t < T.length; t += 3) { const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3, ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2], vx = x[c] - x[a], vy = x[c + 1] - x[a + 1], vz = x[c + 2] - x[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; N[a] += nx; N[a + 1] += ny; N[a + 2] += nz; N[b] += nx; N[b + 1] += ny; N[b + 2] += nz; N[c] += nx; N[c + 1] += ny; N[c + 2] += nz; }
-  for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; }
+  for (let i = 0; i < N.length; i += 3) { const l = hypot3(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; }
 }
 /** 기본 자세의 생기: 숨, 아주 느린 고개 */
 export function idlePose(t: number): Pose { const b = Math.sin(t * 1.05) * 0.5 + 0.5; return { ...BASE, breath: b * b * (3 - 2 * b), headPitch: BASE.headPitch + 0.010 * Math.sin(t * 0.52), headYaw: 0.016 * Math.sin(t * 0.31 + 1), headRoll: 0.006 * Math.sin(t * 0.23), lean: 0.004 * Math.sin(t * 0.4) }; }

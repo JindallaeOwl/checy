@@ -8,7 +8,7 @@ const at = (r: number, az: number) => [r * Math.sin(az * D), -r * Math.cos(az * 
 const PEAK = at(1000, -8.2), SHOULDER = at(950, -18.5), RIGHT = at(400, 35), LEFT = at(760, -40), BACK = at(1220, 27);
 
 function cone(x: number, z: number, c: readonly [number, number], R: number, seed: number) {
-  const dx = x - c[0], dz = z - c[1], a = Math.atan2(dx, dz), rho = Math.hypot(dx, dz);
+  const dx = x - c[0], dz = z - c[1], rho = Math.hypot(dx, dz); if (rho >= R * 1.281) return { rho, s: 0 }; const a = Math.atan2(dx, dz); // 아래 lobes 는 1.28 을 넘지 않는다
   const lobes = 0.72 + 0.56 * vnoise(Math.cos(a) * 1.6 + 9, Math.sin(a) * 1.6 + 9, seed);
   return { rho, s: Math.max(0, 1 - rho / (R * lobes)) };
 }
@@ -19,16 +19,16 @@ export function terrain(x: number, z: number): { y: number; rock: number } {
   const lip = 3.6 + 1.8 * vnoise(x * 0.5 + 2, z * 0.5, 3);
   let y = GROUND + (vnoise(x * 0.9, z * 0.9, 4) - 0.5) * 0.10 * ss(1, 4, r) + 0.10 * ss(2, lip, r) - 46 * ss(lip * 0.8, 105, r) - 1.2 * ss(lip, lip + 5, r);
   const v = ss(80, 330, r);
-  y += v * (fbm(x / 210, z / 210, 4, 21) - 0.5) * (56 - 34 * ss(500, 950, r)) + v * (ridged(x / 90, z / 90, 3, 33) - 0.5) * 9;
+  if (v > 0) y += v * (fbm(x / 210, z / 210, 4, 21) - 0.5) * (56 - 34 * ss(500, 950, r)) + v * (ridged(x / 90, z / 90, 3, 33) - 0.5) * 9;
   let rock = -1;
   const p = cone(x, z, PEAK, 360, 51);
-  const crag = (ridged(x / 85, z / 85, 5, 71) - 0.55) * 62;
+  const h = cone(x, z, SHOULDER, 205, 61), b = cone(x, z, BACK, 330, 62), on = p.s > 0 || h.s > 0 || b.s > 0;
+  if (on) { const crag = (ridged(x / 85, z / 85, 5, 71) - 0.55) * 62;
   const pk = 268 * (0.80 * Math.pow(p.s, 1.02) + 0.20 * Math.exp(-p.rho / 42)) + crag * ss(0, 0.3, p.s) * ss(4, 90, p.rho);
-  const h = cone(x, z, SHOULDER, 205, 61);
   const sh = 118 * Math.pow(h.s, 0.85) + crag * 0.55 * ss(0, 0.4, h.s) * ss(3, 60, h.rho);
-  const b = cone(x, z, BACK, 330, 62), bk = 46 * Math.pow(b.s, 0.9) + crag * 0.4 * ss(0, 0.4, b.s);
+  const bk = 46 * Math.pow(b.s, 0.9) + crag * 0.4 * ss(0, 0.4, b.s);
   const mt = Math.max(pk, sh, bk);
-  if (p.s > 0 || h.s > 0 || b.s > 0) { y += mt * ss(0, 25, mt); rock = Math.max(rock, (y - 6 - 30 * (fbm(x / 70, z / 70, 3, 5) - 0.5)) / 26); }
+  y += mt * ss(0, 25, mt); rock = Math.max(rock, (y - 6 - 30 * (fbm(x / 70, z / 70, 3, 5) - 0.5)) / 26); }
   const rt = cone(x, z, RIGHT, 190, 81); y += 50 * Math.pow(rt.s, 0.8); rock = Math.max(rock, rt.s * 5 - 1.1);
   const lf = cone(x, z, LEFT, 260, 82); y += 44 * Math.pow(lf.s, 0.9); rock = Math.max(rock, lf.s * 4 - 1.3);
   // 먼 끝은 바다 밑으로 가라앉는다
@@ -42,18 +42,14 @@ export function makeTerrain() {
   seg(0.9, 9, 26); seg(9, 110, 14); seg(110, 300, 40); seg(300, 760, 40); seg(760, 1120, 62); seg(1120, 1800, 16); rs.push(1800);
   const as: number[] = [];
   for (let a = -74; a <= 74.01; a += Math.abs(a) < 27 ? 0.22 : 0.62) as.push(a);
-  const W = as.length, H = rs.length, pos = new Float32Array(W * H * 3), nor = new Float32Array(W * H * 3), rock = new Float32Array(W * H), idx = new Uint32Array((W - 1) * (H - 1) * 6);
+  const W = as.length, H = rs.length, pos = new Float32Array(W * H * 3), nor = new Float32Array(W * H * 3), rock = new Float32Array(W * H);
   for (let j = 0, i = 0; j < H; j++) for (let k = 0; k < W; k++, i++) {
     const [x, z] = at(rs[j], as[k]), t = terrain(x, z), e = Math.max(0.05, rs[j] * 0.004);
     pos.set([x, t.y, z], i * 3); rock[i] = t.rock;
     const nx = t.y - terrain(x + e, z).y, nz = t.y - terrain(x, z + e).y, l = Math.hypot(nx, e, nz);
     nor.set([nx / l, e / l, nz / l], i * 3);
   }
-  let o = 0;
-  for (let j = 0; j < H - 1; j++) for (let k = 0; k < W - 1; k++) { const a = j * W + k; idx.set([a, a + 1, a + W, a + 1, a + W + 1, a + W], o); o += 6; }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('rock', new THREE.BufferAttribute(rock, 1));
-  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  const pa = new THREE.BufferAttribute(pos, 3), na = new THREE.BufferAttribute(nor, 3), ra = new THREE.BufferAttribute(rock, 1), group = new THREE.Group(), parts: { mesh: THREE.Mesh; hull: THREE.Vector3[] }[] = [];
   const m = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, uniforms: { ...shared }, side: THREE.DoubleSide,
     vertexShader: 'in float rock; out vec3 vP,vN; out float vR; void main(){ vP=position; vN=normal; vR=rock; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
@@ -94,6 +90,18 @@ export function makeTerrain() {
         emit(v,gr,2.,2.,n);
       }`,
   });
-  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 50;
-  return mesh;
+  // 부채꼴 조각으로 나눠 화면 밖은 그리지 않는다. 정점은 함께 쓰므로 이음새가 없다
+  const NA = 14, bands = [0, 40, H - 1];
+  for (let b = 0; b < 2; b++) for (let s = 0; s < NA; s++) {
+    const j0 = bands[b], j1 = bands[b + 1], k0 = Math.round((s * (W - 1)) / NA), k1 = Math.round(((s + 1) * (W - 1)) / NA), idx = new Uint32Array((k1 - k0) * (j1 - j0) * 6); let o = 0, lo = 1e9, hi = -1e9;
+    for (let j = j0; j < j1; j++) for (let k = k0; k < k1; k++) { const a = j * W + k; idx.set([a, a + 1, a + W, a + 1, a + W + 1, a + W], o); o += 6; }
+    for (let j = j0; j <= j1; j++) for (let k = k0; k <= k1; k++) { const y = pos[(j * W + k) * 3 + 1]; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', pa); g.setAttribute('normal', na); g.setAttribute('rock', ra); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 50; group.add(mesh);
+    const far = rs[j1] / Math.cos(((as[k1] - as[k0]) / 2) * D), hull: THREE.Vector3[] = []; for (const a of [as[k0], as[k1]]) for (const r of [rs[j0], far]) for (const y of [lo, hi]) { const [x, z] = at(r, a); hull.push(new THREE.Vector3(x, y, z)); } // 바깥 호가 불룩한 만큼 넉넉하게 감싼 덩어리
+    parts.push({ mesh, hull });
+  }
+  const F = new THREE.Frustum(), M = new THREE.Matrix4();
+  const cull = (cam: THREE.Camera) => { F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const p of parts) p.mesh.visible = !F.planes.some((q) => p.hull.every((v) => q.distanceToPoint(v) < 0)); };
+  return { group, cull };
 }

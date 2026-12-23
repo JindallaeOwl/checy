@@ -24,10 +24,12 @@ const canvas = document.getElementById('c') as HTMLCanvasElement;
 
 function start() {
   const pipe = new Pipeline(canvas), scene = new THREE.Scene(), rig = new CameraRig(FRAME, BOARD_TOP);
-  const sky = makeSky(), snow = new Snowfall();
+  const sky = makeSky(), land = makeTerrain(), snow = new Snowfall();
   const { table, board, drifts, mine, theirs } = makeProps();
-  scene.add(sky, makeTerrain(), makeTrees(), snow.points, table, board, drifts, mine.group, theirs.group);
+  pipe.cull = land.cull; scene.add(sky, land.group, makeTrees(), snow.points, table, board, drifts, mine.group, theirs.group);
   const king = new King(); scene.add(king.group);
+  // 앞에 있는 것부터: 기물과 물건 → 탁자와 보드 → 왕 → 산과 하늘. 가려질 픽셀을 미리 걸러 낸다
+  for (const [o, k] of [[table, 5], [board, 5], [drifts, 5], [king.group, 10]] as const) o.traverse((m) => { if ((m as THREE.Mesh).isMesh && !m.renderOrder) m.renderOrder = k; });
   mine.setLit(true, true);
 
   const layout = () => {
@@ -74,6 +76,12 @@ function start() {
   // ---- 루프
   let time = 0, last = 0, raf = 0;
   const v = new THREE.Vector3();
+  const glow = (i: number, at: THREE.Vector3, L: number, size: number) => {
+    v.copy(at).applyMatrix4(rig.cam.matrixWorldInverse); const z = -v.z;
+    v.applyMatrix4(rig.cam.projectionMatrix); const f = pipe.res.h / 2 / Math.tan((rig.cam.fov * Math.PI) / 360);
+    pipe.uniforms.uGlow.value[i].set((v.x * 0.5 + 0.5) * pipe.res.w, (v.y * 0.5 + 0.5) * pipe.res.h, Math.max(1, (size * f) / Math.max(z, 0.1)), z > 0.1 ? L : 0);
+    pipe.uniforms.uGlowD.value[i].set(z, 0);
+  };
   const step = (real: number) => {
     const dt = game.update(real, time, pipe.res.h); time += dt; shared.uTime.value = time;
     clear += (stormTo - clear) * (1 - Math.exp(-real * 2.1)); if (stormTo === 0 && clear < 0.004) clear = 0; storm = Math.max(clear, game.stormy);
@@ -82,13 +90,8 @@ function start() {
     pipe.uniforms.uStorm.value = storm * (0.86 + 0.14 * Math.sin(time * 0.7));
     rig.update(time, real);
     snow.update(dt * (1 - 0.92 * game.still) * (1 - game.spells.frozen), storm, pipe.res.h);
-    const fl = king.update(time, dt, storm), glow = (i: number, at: THREE.Vector3, L: number, size: number) => {
-      v.copy(at).applyMatrix4(rig.cam.matrixWorldInverse); const z = -v.z;
-      v.applyMatrix4(rig.cam.projectionMatrix); const f = pipe.res.h / 2 / Math.tan((rig.cam.fov * Math.PI) / 360);
-      pipe.uniforms.uGlow.value[i].set((v.x * 0.5 + 0.5) * pipe.res.w, (v.y * 0.5 + 0.5) * pipe.res.h, Math.max(1, (size * f) / Math.max(z, 0.1)), z > 0.1 ? L : 0);
-      pipe.uniforms.uGlowD.value[i].set(z, 0);
-    };
-    [mine, theirs].forEach((c, i) => { const L = c.update(time, dt, storm); glow(i, c.flamePos, L * 1.05, 0.13); });
+    const fl = king.update(time, dt, storm);
+    glow(0, mine.flamePos, mine.update(time, dt, storm) * 1.05, 0.13); glow(1, theirs.flamePos, theirs.update(time, dt, storm) * 1.05, 0.13);
     glow(2, king.firePos, fl * 1.25, 0.42); glow(3, king.gemPos, king.gemGlow * 0.55, 0.11); glow(4, game.spells.fireP, game.spells.fire * 1.1, 0.15);
     const su = (sky.material as THREE.ShaderMaterial).uniforms;
     v.copy(shared.uMoon.value).multiplyScalar(100).add(rig.cam.position).project(rig.cam);
