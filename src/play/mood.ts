@@ -25,6 +25,6 @@ export class Mood {
     if (this.on) { if ((this.left -= dt) > 0) return undefined; this.on = null; this.aura = 0; this.rest = this.r(5, 9); return null; }
     if (holding || (this.rest -= dt) > 0) return undefined;
     const g = score > AHEAD ? this.pick(['crystal', 'table', 'invite']) : score < LOSING ? this.pick(['loom', 'pray']) : this.pick(this.idleT > 8 ? ['invite', 'table'] : ['table']);
-    this.on = g; this.aura = score < LOSING ? 1 : 0; this.left = g === 'invite' ? 2.6 : g === 'crystal' ? 8.2 : this.r(6, 10); return g;
+    this.on = g; this.aura = score < LOSING ? 1 : 0; this.left = g === 'invite' ? 2.6 : g === 'crystal' ? 9.5 /* 결정은 7.8초에 스스로 부서진다. 기기가 느려도 그 전에 끊지 않는다 */ : this.r(6, 10); return g;
   }
 }

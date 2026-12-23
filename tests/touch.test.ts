@@ -1,0 +1,18 @@
+import * as THREE from 'three'; import { expect, it } from 'vitest'; import { act, hands, type Skin } from './skin';
+import { HOURGLASS } from '../src/game/items'; import { solveJoints } from '../src/king/body'; import { KingActor } from '../src/play/actor'; import { Mood } from '../src/play/mood'; import { lay, places, Thing } from '../src/play/shelf'; import { useTrack } from '../src/play/uses'; import { makeThings } from '../src/scene/things';
+/** 두 손을 가운데 면 쪽으로 가장 많이 나온 곳(mm). 0 이면 맞닿고, 음수면 벌어졌고, 양수면 파고들었다 */
+const reach = (V: Skin[][], s: number, f: (q: Skin) => boolean) => Math.max(...V[s].filter(f).map((q) => q.p.x * (s ? -1 : 1))) * 1000;
+const at = async (g: 'pray' | 'clap', T: number) => { const H = await hands(), A = new KingActor(); A.gesture(g); let a = A.step(0, 1 / 48); for (let i = 1; i <= Math.round(T * 48); i++) a = A.step(i / 48, 1 / 48); return { V: act(H, a), a }; };
+it('합장한 두 손은 손목부터 손끝까지 맞닿는다', async () => {
+  for (const T of [1.2, 2.5, 4]) { const { V, a } = await at('pray', T), j = solveJoints(a.pose); for (const s of [0, 1] as const) {
+    const all = reach(V, s, (q) => q.b >= 2), heel = reach(V, s, (q) => q.b === 2 && q.l[2] < 0.03), front = reach(V, s, (q) => q.b === 2 && q.l[2] > 0.055), f = [1, 2, 3, 4].flatMap((k) => [0, 1, 2].map((m) => reach(V, s, (q) => q.b === 3 + k * 3 + m))), say = JSON.stringify({ T, s, heel, front, f });
+    expect(all, say).toBeLessThan(1); expect(Math.min(heel, front, ...f), say).toBeGreaterThan(-3); for (const k of [2, 5, 8, 11]) expect(f[k], say).toBeGreaterThan(-0.6);
+    const l = new THREE.Vector3(...j.wr[s]).sub(new THREE.Vector3(...j.el[s])).normalize().applyQuaternion(a.q[s].clone().invert()); expect(Math.abs(Math.atan2(l.x, Math.hypot(l.y, l.z))) * 57.3).toBeLessThan(30); expect(Math.atan2(-l.y, l.z) * 57.3).toBeLessThan(75); } }
+}, 60000);
+it('박수는 마주치는 순간 손끝까지 닿고 서로 파고들지 않는다', async () => { for (const T of [1, 1.875, 2.7917]) { const { V } = await at('clap', T); for (const s of [0, 1]) { const all = reach(V, s, (q) => q.b >= 2), tips = [1, 2, 3, 4].map((k) => reach(V, s, (q) => q.b === 5 + k * 3)), say = JSON.stringify({ T, s, all, tips }); expect(all, say).toBeLessThan(2.5); expect(Math.min(...tips), say).toBeGreaterThan(-2.5); } } }, 60000);
+it('모래시계는 골라 들고 있다가 써도 탁자에 닿게 내려앉는다', () => {
+  const M = makeThings(); for (const side of [1, -1] as const) for (const wide of [false, true]) for (const slot of [0, 1, 2, 3]) for (const up of [0, 0.4, 1]) {
+    const t = new Thing(M, HOURGLASS, 112, side), p = places(wide)[side > 0 ? 'mine' : 'his'][slot]; t.place(new THREE.Vector3(p[0], 0, p[1]), lay(t.model, side, wide), slot); t.want = t.up = up; const rest = t.spot(); t.up = t.want = 0; const raised = rest.p.y - t.spot().p.y; t.acting = true;
+    const tr = useTrack(HOURGLASS, { side, rest, raised, to: null, face: new THREE.Vector3(0, 0.4, 0.7), home: t.home, yaw: t.yaw }); expect(tr.at(0).p.y).toBeCloseTo(rest.p.y, 5); for (const x of [tr.beats.find((b) => b.k === 'slam')!.t, tr.dur]) { t.pose(tr.at(x)); t.g.updateMatrixWorld(true); expect(Math.abs(new THREE.Box3().setFromObject(t.g, true).min.y)).toBeLessThan(0.001); } }
+}, 60000);
+it('기기가 조금 느려도 손 위의 결정은 부서지고 나서 자세가 풀린다', () => { for (const slow of [1, 0.9]) { const m = new Mood(() => 0), A = new KingActor(), cues: string[] = []; A.onCue = (k) => cues.push(k); m.wait(); let seen = false; for (let i = 0; i < 24 * 16; i++) { const g = m.idle(1 / 24, 900, false); if (g !== undefined) A.gesture(g); seen ||= g === 'crystal'; A.step((i / 24) * slow, slow / 24).shown?.(); } expect(seen).toBe(true); expect(cues).toEqual(['gem', 'poof']); } });
