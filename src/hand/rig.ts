@@ -53,6 +53,16 @@ export function solveFist(r: number, open = 0): HandPose {
     let step = 0.3, best = cost(q); while (step > 0.001) { let moved = false; for (const mv of MOVES) for (const s of [1, -1]) { const k = [...q] as Curl; for (let j = 0; j < 4; j++) k[j] = Math.max(lo[j], Math.min(hi[j], k[j] + mv[j] * s * step)); const v = cost(k); if (v < best) { best = v; q.splice(0, 4, ...k); moved = true; } } if (!moved) step *= 0.6; } }
   return pose;
 }
+/** 굵기가 높이마다 다른 병을 감싸 쥔다. rad 는 손의 x 자리마다 병의 굵기. 네 손가락은 저마다 제 높이의 굵기에 붙고, 엄지는 반대쪽으로 돌아가 병을 받친다 */
+export function solveWrap(rad: (x: number) => number, r: number, open = 0): HandPose {
+  const c = FIST(r), pose = RELAX.map((q) => [...q] as Curl);
+  for (let f = 0; f < 5; f++) { const lo: Curl = f ? [-0.10, 0.1, 0.05, 0.05] : [-0.5, -0.6, -0.25, -0.2], hi: Curl = f ? [0.10, 1.65, 1.85, 1.25] : [1.1, 1.2, 1.1, 1.1], F = FINGERS[f], home = f ? [0, 0.9, 1.1, 0.7] : [0.2, 0.9, 0.3, 0.3];
+    const cost = (k: Curl) => { const p = chain(f, k).p; let s = 0; for (let j = 1; j < 4; j++) for (const u of [0.5, 1]) { const x = p[j - 1].map((q, i) => q + (p[j][i] - q) * u) as V, w = (f ? [0, 0.4, 1, 1] : [0, 0.4, 1, 1.4])[j], e = Math.hypot(x[1] - c[1], x[2] - c[2]) - rad(x[0]) - open - (F.r[j - 1] * (1 - u) + F.r[j] * u); s += (e < 0 ? 6 : 1) * e * e * 5e5 * w; }
+      const a = Math.atan2(p[3][2] - c[2], -(p[3][1] - c[1])); s += f ? Math.max(0, a + 0.5) ** 2 * 3 * (1 - Math.min(1, open * 30)) + (p[3][0] - F.base[0]) ** 2 * 2e4 : Math.max(0, a + 0.35, -1.0 - a) ** 2 * 40 + (p[3][0] - 0.030) ** 2 * 3e4; for (let j = 0; j < 4; j++) s += (k[j] - home[j]) ** 2 * 0.10; return s; };
+    let q = pose[f]; if (!f) { let b = Infinity; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) for (const m of [0, 0.5, 1]) { const k: Curl = [-0.5 + i * 0.32, -0.6 + j * 0.36, m, m * 0.6], v = cost(k); if (v < b) { b = v; q = k; } } }
+    let step = 0.3, best = cost(q); while (step > 0.001) { let moved = false; for (const mv of MOVES) for (const s of [1, -1]) { const k = [...q] as Curl; for (let j = 0; j < 4; j++) k[j] = Math.max(lo[j], Math.min(hi[j], k[j] + mv[j] * s * step)); const v = cost(k); if (v < best) { best = v; q = k; moved = true; } } if (!moved) step *= 0.6; } pose[f] = q; }
+  return pose;
+}
 /** 손등 힘줄이 도드라지는 정도(검지, 중지, 약지, 새끼). 손가락을 곧게 펴거나 젖히면 서고, 손끝으로 집을 때는 힘이 들어간 손가락만, 힘을 빼거나 주먹을 쥐면 잦아든다 */
 export function tendons(p: HandPose): [number, number, number, number] {
   const s = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, W = [0.85, 1, 0.55, 0.32]; // 검지와 중지가 또렷하고 새끼로 갈수록 흐리다
