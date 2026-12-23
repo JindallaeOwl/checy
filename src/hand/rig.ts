@@ -53,6 +53,11 @@ export function solveFist(r: number, open = 0): HandPose {
     let step = 0.3, best = cost(q); while (step > 0.001) { let moved = false; for (const mv of MOVES) for (const s of [1, -1]) { const k = [...q] as Curl; for (let j = 0; j < 4; j++) k[j] = Math.max(lo[j], Math.min(hi[j], k[j] + mv[j] * s * step)); const v = cost(k); if (v < best) { best = v; q.splice(0, 4, ...k); moved = true; } } if (!moved) step *= 0.6; } }
   return pose;
 }
+/** 손등 힘줄이 도드라지는 정도(검지, 중지, 약지, 새끼). 손가락을 곧게 펴거나 젖히면 서고, 손끝으로 집을 때는 힘이 들어간 손가락만, 힘을 빼거나 주먹을 쥐면 잦아든다 */
+export function tendons(p: HandPose): [number, number, number, number] {
+  const s = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, W = [0.85, 1, 0.55, 0.32]; // 검지와 중지가 또렷하고 새끼로 갈수록 흐리다
+  return W.map((w, i) => { const c = p[i + 1], straight = 1 - s(-0.01, 0.10, c[1]), pinch = s(0.8, 1.3, c[2]) * (1 - s(0.7, 1.1, c[1])); return w * (0.12 + 0.88 * Math.max(straight, pinch)); }) as [number, number, number, number];
+}
 export const mixPose = (a: HandPose, b: HandPose, t: number): HandPose => a.map((c, i) => c.map((q, k) => q + (b[i][k] - q) * t) as Curl);
 /** 두 마디 팔. 뼈 길이는 절대 변하지 않는다. 못 닿으면 손이 모자란 만큼 덜 간다(short). */
 export function arm(S: V, T: V, up: number, fore: number, pole: V) {

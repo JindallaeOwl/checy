@@ -111,7 +111,7 @@ export class King {
         float n=texture(tNoise,vec2(x*.34+.2,t*.42-tm*.62)).g*.65+texture(tNoise,vec2(x*.7,t*.9-tm*1.15)).b*.35;
         float env=(1.-smoothstep(.10,.78,abs(x)/(1.02-.62*t)))*smoothstep(0.,.05,t)*1.08; float f=env-(t*.72)+(n-.5)*1.55; if(f<.30) discard;
         emit(2.6+3.*smoothstep(.30,.72,f),1.,22.,0.,vec3(0.)); }` }));
-    this.fire.position.copy(this.firePos).y -= 0.115; this.group.add(this.fire); this.group.add(this.head, this.chest); this.head.matrixAutoUpdate = this.chest.matrixAutoUpdate = false; const glove = () => solidMaterial({ id: ID.king, edge: 2, tone: [1.9, 3.2, 4.9], kind: 'CLOTH', spec: 0.25, king: true, grain: 0.85 });
+    this.fire.position.copy(this.firePos).y -= 0.115; this.group.add(this.fire); this.group.add(this.head, this.chest); this.head.matrixAutoUpdate = this.chest.matrixAutoUpdate = false; const glove = () => solidMaterial({ id: ID.king, edge: 2, tone: [1.9, 3.2, 4.9], kind: 'CLOTH', spec: 0.25, king: true, grain: 0.85, hand: true });
     this.arms = [new Arm(KINGARM, glove()), new Arm(KINGARM, glove(), true)]; for (const a of this.arms) { a.mesh.layers.enable(1); a.mesh.layers.enable(2); this.group.add(a.mesh); } this.group.add(this.gem); this.show(idleAct(0));
     try { this.w = new ClothWorker(); this.w.onmessage = (ev) => this.receive(ev.data); this.w.onerror = (er) => { console.warn('천 워커를 못 켜서 여기서 푼다', er.message); this.fallback(); }; this.w.postMessage({ init: d }); } catch (er) { console.warn(er); this.fallback(); }
   }

@@ -1,19 +1,20 @@
 import * as THREE from 'three';
+import { FINGERS } from '../hand/rig';
 import { GOUT, shared } from './shared';
 /** 보드 한 칸의 크기 */ const SQ = 0.058;
 
 export interface SolidOpts {
   id: number; edge?: number; /** 그늘 / 중간 / 밝은 면의 톤 (0..5) */ tone: [number, number, number];
-  grain?: number; spec?: number; kind: 'WOOD' | 'STONE' | 'WAX' | 'METAL' | 'SNOW' | 'LEATHER' | 'PIECE' | 'CLOTH'; /** 왕 쪽 조명을 받는다 */ king?: boolean;
+  grain?: number; spec?: number; kind: 'WOOD' | 'STONE' | 'WAX' | 'METAL' | 'SNOW' | 'LEATHER' | 'PIECE' | 'CLOTH'; /** 왕 쪽 조명을 받는다 */ king?: boolean; /** 손: 자세에 따라 손등 힘줄이 비친다 */ hand?: boolean;
 }
 /** 탁자 위 물체용 재질: 톤 3단 램프 + 달빛 그림자 + 촛불 + 구워 둔 AO */
 export function solidMaterial(o: SolidOpts) {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
-    defines: { [o.kind]: 1, ...(o.king ? { uKey: 'uKeyK', uShadow: 'uShadowK', uShadowM: 'uShadowMK' } : {}) },
+    defines: { [o.kind]: 1, ...(o.hand ? { HAND: 1 } : {}), ...(o.king ? { uKey: 'uKeyK', uShadow: 'uShadowK', uShadowM: 'uShadowMK' } : {}) },
     uniforms: {
       ...shared, uTone: { value: new THREE.Vector3(...o.tone) }, uId: { value: o.id }, uEdge: { value: o.edge ?? 1 },
-      uGrain: { value: o.grain ?? 1 }, uSpec: { value: o.spec ?? 0 }, uFrost: { value: 0 },
+      uGrain: { value: o.grain ?? 1 }, uSpec: { value: o.spec ?? 0 }, uFrost: { value: 0 }, ...(o.hand ? { uTendon: { value: new THREE.Vector4() } } : {}),
     },
     vertexShader: /* glsl */ `
       in float ao; 
@@ -22,6 +23,9 @@ export function solidMaterial(o: SolidOpts) {
       #endif
       #include <skinning_pars_vertex>
       out vec3 vP,vN,vL; out float vAO; out vec2 vI;
+      #ifdef HAND
+      out vec3 vX; out float vUp;
+      #endif
       void main(){
         mat4 m=modelMatrix; vI=vec2(0.);
         #ifdef USE_INSTANCING
@@ -31,10 +35,23 @@ export function solidMaterial(o: SolidOpts) {
         m=skinWeight.x*getBoneMatrix(skinIndex.x)+skinWeight.y*getBoneMatrix(skinIndex.y)+skinWeight.z*getBoneMatrix(skinIndex.z)+skinWeight.w*getBoneMatrix(skinIndex.w);
         #endif
         vec4 w=m*vec4(position,1.); vP=w.xyz; vL=position; vN=normalize(mat3(m)*normal); vAO=ao;
+        #ifdef HAND
+        vX=mat3(m)*vec3(1.,0.,0.); vUp=normal.y; // 손등을 가로지르는 방향
+        #endif
         gl_Position=projectionMatrix*viewMatrix*w;
       }`,
     fragmentShader: GOUT + /* glsl */ `
       in vec3 vP,vN,vL; in float vAO; in vec2 vI;
+      #ifdef HAND
+      in vec3 vX; in float vUp; uniform vec4 uTendon;
+      const vec2 KN[4]=vec2[4](${FINGERS.slice(1).map((f) => `vec2(${f.base[0].toFixed(4)},${f.base[2].toFixed(4)})`).join(',')});
+      // 장갑 밑의 힘줄: 손목 가운데에서 부채꼴로 퍼져 뼈마디로 스며든다. 손등을 가로지르는 기울기를 돌려준다
+      float tendon(vec3 l){
+        float s=0.; for(int k=0;k<4;k++){ float t=l.z/KN[k].y; if(t<.1||t>1.05) continue;
+          float c=mix(.0015+KN[k].x*.16,KN[k].x,t)+.0010*(k<2?1.:-1.)*sin(3.1416*t), w=mix(.0021,.0036,t), d=(l.x-c)/w;
+          s-=uTendon[k]*smoothstep(.12,.62,t)*(1.-smoothstep(.84,1.04,t))*d*exp(-d*d); }
+        return s*(.72+.56*texture(tNoise,l.xz*vec2(3.,7.)+.2).r)*smoothstep(.25,.75,vUp); }
+      #endif
       uniform vec3 uTone,uKey; uniform float uId,uEdge,uGrain,uSpec,uFrost; uniform sampler2D uShadow,tSq; uniform mat4 uShadowM;
       uniform vec3 uCandleP[3]; uniform float uCandleI[3];
       float shadow(vec3 p,vec3 n){
@@ -62,6 +79,9 @@ export function solidMaterial(o: SolidOpts) {
         #endif
         #ifdef CLOTH
           tex=vL.z<-.325?(texture(tNoise,vec2(vL.x*14.,vL.z*5.)).b-.5)*.5:vL.z<-.075&&vL.z>-.275?.25:(texture(tNoise,vL.xz*11.).g-.5)*.55;
+        #endif
+        #ifdef HAND
+          { vec3 X=normalize(vX); float sl=tendon(vL), k=dot(X,uKey); n=normalize(n-X*sl*.50); tex-=1.25*max(sl*k/(abs(k)+.22),0.); } // 밝은 장갑에서도 빛 반대쪽 골이 옅게 읽히게
         #endif
         #ifdef METAL
           tex=(texture(tNoise,vP.xz*6.+vP.y*4.).g-.5)*.8;

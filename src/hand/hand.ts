@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { smax, smin, type SDF } from '../model/sdf';
 import { model } from '../model/store';
 import { vnoise } from '../render/noise';
-import { chain, cross, dot, FINGERS, sub, unit, type HandPose, type V } from './rig';
+import { chain, cross, dot, FINGERS, sub, tendons, unit, type HandPose, type V } from './rig';
 const { hypot, max, min, abs, sin, exp } = Math;
 export interface ArmSpec { name: string; up: number; fore: number }
 export const KINGARM: ArmSpec = { name: 'arm_k', up: 0.355, fore: 0.325 };
@@ -21,7 +21,6 @@ function armSDF(s: ArmSpec): SDF {
         g += 0.0007 * max(0, 1 - abs(abs(sub([x, y, z], P[0]).reduce((a, q, i) => a + q * F.dir[i], 0) - F.l[0] * 0.55) - 0.002) / 0.0012) * 0.6;      // 가죽 이음 땀
         d = smin(d, g, f ? 0.0075 : 0.011); }
       for (let f = 1; f < 5; f++) { const P = REST[f][0]; d = smin(d, hypot((x - P[0]) * 1.0, (y - P[1] - 0.0050) * 1.25, (z - P[2] + 0.001) * 0.85) - FINGERS[f].r[0] * 0.92, 0.006); }  // 손등 뼈마디
-      if (y > 0 && z > 0.01 && z < 0.085) for (let f = 1; f < 5; f++) { const P = REST[f][0], t2 = z / P[2], cx = P[0] * (0.45 + 0.55 * t2); d -= 0.0011 * exp(-(((x - cx) / 0.0034) ** 2)) * min(1, (z - 0.01) / 0.02) ; }                     // 힘줄
     }
     // 손목에서 팔꿈치까지: 근육이 붙은 굵기 변화
     const F = s.fore, a = -z / F, prof = (t: number) => 0.0225 + 0.0125 * Math.pow(max(0, min(1, t)), 0.7) + 0.006 * exp(-(((t - 0.62) / 0.25) ** 2));
@@ -72,6 +71,6 @@ export class Arm {
     const back = new THREE.Vector3(0, 1, 0).applyQuaternion(q), seg = (o: V, z: V, hint: V) => { const x = unit(cross(hint, z)), y = cross(z, x); return this.m.set(x[0], y[0], z[0], o[0], x[1], y[1], z[1], o[1], x[2], y[2], z[2], o[2], 0, 0, 0, 1).clone().multiply(mir); };
     b[1].matrixWorld.copy(seg(E, unit(sub(Wr, E)), [back.x, back.y, back.z])); b[0].matrixWorld.copy(seg(S, unit(sub(E, S)), Math.abs(up[1]) > 0.2 ? (up[1] > 0 ? up : [-up[0], -up[1], -up[2]]) : [0, 1, 0]));
     for (let f = 0; f < 5; f++) { const c = chain(f, pose[f]); for (let k = 0; k < 3; k++) { const M = new THREE.Matrix4(); for (const [ax, a] of c.rots[k]) M.premultiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(...ax), a)); M.setPosition(...c.p[k]); b[3 + f * 3 + k].matrixWorld.multiplyMatrices(this.hand, M); } }
-    this.mesh.skeleton.update(); this.mesh.userData.rev = ((this.mesh.userData.rev as number | undefined) ?? 0) + 1;
+    (this.mesh.material as THREE.ShaderMaterial).uniforms.uTendon?.value.set(...tendons(pose)); this.mesh.skeleton.update(); this.mesh.userData.rev = ((this.mesh.userData.rev as number | undefined) ?? 0) + 1;
   }
 }
