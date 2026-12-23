@@ -17,7 +17,7 @@ export class Thing {
       if (name === 'stick' || name === 'needle' || name === 'knob') { this.part = mesh; if (name === 'stick') { mesh.position.copy(STICK_REST.p); mesh.rotation.y = STICK_REST.yaw; } } this.g.add(mesh); }
   }
   get model() { return this.models.kinds[this.kind]; }
-  place(p: V3T, yaw: number, slot: number) { this.home.copy(p); this.yaw = yaw; this.slot = slot; }
+  place(p: V3T, yaw: number, slot: number) { this.home.copy(p); this.yaw = yaw; this.slot = slot; if (!this.acting) { this.g.position.copy(p); this.g.rotation.set(0, yaw, 0, 'YXZ'); } }
   /** 놓여 있을 때 잡히는 자리와 자세 */
   spot(): Spot { const e: Turn = [0, 0, this.yaw, 0, 0], q = new THREE.Quaternion().setFromAxisAngle(Y, this.yaw), base = this.home.clone().setY(this.home.y + this.lift());
     if (this.kind === MATCH) { e[2] += STICK_REST.yaw; return { p: STICK_GRIP.clone().applyAxisAngle(Y, STICK_REST.yaw).add(STICK_REST.p).applyQuaternion(q).add(base), e }; }

@@ -1,13 +1,13 @@
 import { appendFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import * as THREE from 'three';
-import { solveJoints } from '../src/king/body';
+import { FACE, headXf, solveJoints } from '../src/king/body';
 import { flexOf, forearm, wrist } from '../src/king/wrist';
 import { HAMMER, ICE, LIQUOR, MIRROR, NEEDLE } from '../src/game/items';
 import { KingActor, type Job } from '../src/play/actor';
 import type { GestureName } from '../src/king/gesture';
 import { lay, places, Thing } from '../src/play/shelf';
-import { HOLDS, useTrack } from '../src/play/uses';
+import { HOLDS, turnQ, useTrack, type Spot } from '../src/play/uses';
 import { squarePos } from '../src/scene/table';
 import { makeThings } from '../src/scene/things';
 /** 왕의 손목은 사람이 꺾고 비틀 수 있는 만큼만 움직이고, 한 장면에 확 돌지 않는다 */
@@ -26,4 +26,10 @@ it('여덟 물건: 어디 놓였든, 어떤 몸짓에서 시작하고 어떤 몸
   for (let k = 1; k <= 8; k++) for (const slot of [0, 2, 4]) for (const to of aims(k)) check(`${NAME[k]} 자리${slot} →${to}`, watch(using(k, slot, to), null), 90, k === HAMMER ? 106 : 90, k === HAMMER ? 50 : 34); // 망치는 내려치는 두 장면만 빠르고 크게 돈다
   for (let k = 1; k <= 8; k++) for (const g of ['invite', 'crystal', 'table', 'pray', 'halt'] as GestureName[]) check(`${NAME[k]} ←${g}`, watch(using(k, 1, aims(k)[0]), g, 'invite'), 90, 112, k === HAMMER ? 50 : 36); // 손바닥을 위로 한 자세는 비틂이 100도쯤 된다
 }, 60000);
+it('술: 어디 놓였든 병목이 가면의 입에 닿고, 고개는 앞을 보고, 손목은 거의 곧다', () => {
+  for (const slot of [0, 1, 2, 3, 4]) { const A = new KingActor(), job = using(LIQUOR, slot, 27), st = { s: null as Spot | null, on: false, off: false }; job.use!.place = (s) => { st.s = s; }; job.use!.beat = (k) => { if (k === 'gulp') st.on = true; if (k === 'drunk') st.off = true; }; for (let i = 0; i < 6; i++) A.step(i / 24, 1 / 24); A.play([job]); let n = 0, top = 0;
+    for (let i = 0; i < 60 && !st.off; i++) { const a = A.step(1 + i / 24, 1 / 24), j = solveJoints(a.pose); a.shown!(); const f = flexOf(wrist(forearm(j, 0), a.q[0])) * D; if (st.s) top = Math.max(top, f); if (!st.on) continue; n++; if (n < 4) continue;
+      const lip = st.s!.p.clone().addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(turnQ(st.s!.e)), 0.057), mouth = new THREE.Vector3(...headXf([FACE[0], FACE[1] - 0.055, FACE[2] + 0.067], j)); expect(lip.distanceTo(mouth) * 1000, `자리 ${slot} 병목과 입`).toBeLessThan(28); expect(Math.abs(a.pose.headYaw)).toBeLessThan(0.15); expect(f, '마시는 동안 꺾임').toBeLessThan(45); }
+    expect(n).toBeGreaterThan(5); expect(top, '드는 동안 꺾임').toBeLessThan(72); }
+}, 30000);
 it('기물을 둘 때도 마찬가지다', () => { for (const [t, a, b] of [[1, 52, 36], [1, 51, 35], [5, 59, 3], [2, 57, 42], [4, 63, 7]]) for (const g of [null, 'invite', 'pray'] as (GestureName | null)[]) check(`수 ${t} ${a}→${b} ←${g}`, watch(move(t, a, b), g), 95, 112); if (process.env.SLEEVE_LOG) appendFileSync(process.env.SLEEVE_LOG, log.join('\n') + '\n'); }, 60000);
