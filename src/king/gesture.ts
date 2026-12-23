@@ -74,6 +74,8 @@ export class Gesturer {
   get resting() { return !this.name && this.t >= this.dur + 0.1; }
   /** now 는 지금 화면에 나온 몸. 그 자리와 속도에서 이어 간다 */
   play(n: GestureName | null, now: Frame = this.frame, vel: Two<V> = [[0, 0, 0], [0, 0, 0]], quick = 1) { if (n === this.name && !n) return; this.name = n; this.t = 0; this.from = now; this.vel = vel; this.dur = (n ? G[n].in : 0.80) * quick; }
+  /** 하던 것을 끊고 지금 몸에서 기본 자세로 돌아간다 */
+  cut(now: Frame) { this.name = null; this.t = 0; this.from = now; this.vel = [[0, 0, 0], [0, 0, 0]]; this.dur = 0.80; }
   step(dt: number, cue: (k: Cue) => void): Frame {
     const a = this.t, g = this.name ? G[this.name] : null; this.t += dt; for (const c of g?.cues ?? []) if (a < c.t && this.t >= c.t) cue(c.k);
     if (g?.hold !== undefined && this.t > g.in + g.hold) { this.play(null, this.frame); return this.frame; }

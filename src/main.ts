@@ -19,6 +19,7 @@ import { Caption } from './ui/caption';
 import { Game } from './play/game';
 import { Sound } from './audio/sound';
 import { Prefs } from './ui/prefs';
+import { Dev } from './ui/dev';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 
@@ -48,6 +49,8 @@ function start() {
   // ---- 입력: 첫 터치 = 눈보라가 걷힘. 기물 탭/끌기 = 집기, 빈 곳 탭 = 고개를 들거나 숙이기, 빈 곳 끌기 = 둘러보기
   let storm = 1, clear = 1, stormTo = 1, begun = false;
   let ptr: { id: number; x: number; y: number; moved: boolean; game: boolean } | null = null;
+  const open = () => { if (begun) return; begun = true; stormTo = 0; game.begin(); };
+  const dev = new Dev(canvas, rig, game, () => pipe.res, () => { sound.start(); open(); });
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BOARD_TOP), ray = new THREE.Raycaster();
   const onBoard = (x: number, y: number) => {
     ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), rig.cam);
@@ -67,7 +70,7 @@ function start() {
     if (!ptr || e.pointerId !== ptr.id) return; const p = ptr; ptr = null; rig.lookTarget.set(0, 0); sound.start(); // iOS 는 손을 뗄 때 소리를 허락한다
     if (p.game) { if (e.type === 'pointercancel') game.cancel(); else game.up(e.clientX, e.clientY); return; }
     if (p.moved || e.type === 'pointercancel') return;
-    if (!begun) { begun = true; stormTo = 0; game.begin(); return; }
+    if (!begun) { open(); return; }
     if (game.phase === 'mine') rig.go(onBoard(e.clientX, e.clientY) ? 'board' : 'seat'); else game.tap();
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
@@ -82,13 +85,13 @@ function start() {
     pipe.uniforms.uGlow.value[i].set((v.x * 0.5 + 0.5) * pipe.res.w, (v.y * 0.5 + 0.5) * pipe.res.h, Math.max(1, (size * f) / Math.max(z, 0.1)), z > 0.1 ? L : 0);
     pipe.uniforms.uGlowD.value[i].set(z, 0);
   };
-  const step = (real: number) => {
-    const dt = game.update(real, time, pipe.res.h); time += dt; shared.uTime.value = time;
+  const step = (wall: number) => {
+    const real = dev.clock(wall), dt = real ? game.update(real, time, pipe.res.h) : 0; time += dt; shared.uTime.value = time;
     clear += (stormTo - clear) * (1 - Math.exp(-real * 2.1)); if (stormTo === 0 && clear < 0.004) clear = 0; storm = Math.max(clear, game.stormy);
     pipe.uniforms.uInvert.value = game.invert; pipe.uniforms.uDim.value = game.dim; shared.uAva.value = game.ava; const hush = Math.max(game.still, game.spells.frozen); king.calm = hush; pipe.uniforms.uWoozy.value = game.spells.woozy * (prefs.v.shake ? 1 : 0.25); rig.shake.copy(game.fx.shake); sound.ambience(real, storm, game.tension, hush, time);
     const jt = game.fx.jolt; board.position.y = jt.y; board.rotation.set(jt.rx, 0, jt.rz);
     pipe.uniforms.uStorm.value = storm * (0.86 + 0.14 * Math.sin(time * 0.7));
-    rig.update(time, real);
+    rig.update(time, real); dev.frame(wall, dt);
     snow.update(dt * (1 - 0.92 * game.still) * (1 - game.spells.frozen), storm, pipe.res.h);
     const fl = king.update(time, dt, storm);
     glow(0, mine.flamePos, mine.update(time, dt, storm) * 1.05, 0.13); glow(1, theirs.flamePos, theirs.update(time, dt, storm) * 1.05, 0.13);
@@ -105,7 +108,7 @@ function start() {
 
   // 스크린샷 도구(tools/shots.mjs)가 정해진 시각과 자세를 그대로 재현하는 데 쓴다
   if (import.meta.env.DEV) (window as any).__stage = {
-    rig, pipe, shared, game, king, prefs, step: (dt: number) => step(dt), halt: () => cancelAnimationFrame(raf), info: () => pipe.renderer.info,
+    rig, pipe, shared, game, king, prefs, dev, step: (dt: number) => step(dt), halt: () => cancelAnimationFrame(raf), info: () => pipe.renderer.info,
     shot(o: { storm?: number; pose?: 'seat' | 'board' | 'foe' | 'close'; time?: number; look?: [number, number] }) {
       cancelAnimationFrame(raf); storm = clear = stormTo = o.storm ?? 0; if (!begun && !storm) game.begin(); begun = true; if (o.pose) { rig.name = o.pose; } rig.resize(pipe.res.w / pipe.res.h);
       rig.lookTarget.set(...(o.look ?? [0, 0])); time = (o.time ?? 12) - 2; for (let i = 0; i < 60; i++) rig.update(time, 1 / 30); step(0.0001); time = o.time ?? 12; step(0.0001);
