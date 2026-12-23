@@ -122,6 +122,18 @@ const FLAME_V = `out vec2 vU; uniform float uTime,uSeed,uLit; void main(){ vU=uv
   up=normalize(mix(vec3(0.,1.,0.),up,.65));
   float f=1.+.09*sin(uTime*11.+uSeed)+.06*sin(uTime*23.7+uSeed*2.);
   vec3 p=c+r*position.x*uLit+up*position.y*f*uLit; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
+/** 심지 끝에서 타는 불꽃. lit 로 크기를 바꾼다 */
+export function makeFlame(seed: number, lit: { value: number }) {
+  const fg = new THREE.PlaneGeometry(0.030, 0.056); fg.translate(0, 0.021, 0);
+    const flame = new THREE.Mesh(fg, new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uSeed: { value: seed }, uLit: lit }, vertexShader: FLAME_V,
+      fragmentShader: GOUT + `in vec2 vU; uniform float uSeed; void main(){ vec2 p=vU; float t=(p.y+1.)*.5;
+        p.x+=(texture(tNoise,vec2(uSeed,uTime*.23-t*.12)).r-.5)*.95*t*t; 
+        float w=.60*sqrt(max(t,0.))*pow(max(1.-t,0.),.85)*1.55; float d=abs(p.x)-w; if(d>0.||t>.985) discard;
+        float core=smoothstep(.0,.30,-d)*smoothstep(1.,.35,t); emit(t<.10?2.6:4.+1.2*core,1.,22.,0.,vec3(0.)); }`,
+    }));
+  return flame;
+}
 export class Candle {
   readonly group = new THREE.Group();
   private flame: THREE.Mesh; private lit = { value: 0 }; target = 0;
@@ -153,14 +165,7 @@ export class Candle {
     add(g, wg, wm);
     const wick = (X: number, Y: number, Z: number) => { const t = Math.max(0, Math.min(1, (Y - h + 0.008) / 0.015)), cx = 0.0035 * t * t; return Math.hypot(X - cx, Math.max(0, Math.abs(Y - h) - 0.0075), Z) - 0.0013; };
     add(g, model('wick' + index, wick,  { min: [-0.004, h - 0.011, -0.004], max: [0.007, h + 0.011, 0.004], cell: [0.0011, 0.002, 0.0011] }), solidMaterial({ id: ID.iron, edge: 0, tone: [0, 0, 0.6], kind: 'METAL' }));
-    const fg = new THREE.PlaneGeometry(0.030, 0.056); fg.translate(0, 0.021, 0);
-    this.flame = new THREE.Mesh(fg, new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, uSeed: { value: seed }, uLit: this.lit }, vertexShader: FLAME_V,
-      fragmentShader: GOUT + `in vec2 vU; uniform float uSeed; void main(){ vec2 p=vU; float t=(p.y+1.)*.5;
-        p.x+=(texture(tNoise,vec2(uSeed,uTime*.23-t*.12)).r-.5)*.95*t*t; 
-        float w=.60*sqrt(max(t,0.))*pow(max(1.-t,0.),.85)*1.55; float d=abs(p.x)-w; if(d>0.||t>.985) discard;
-        float core=smoothstep(.0,.30,-d)*smoothstep(1.,.35,t); emit(t<.10?2.6:4.+1.2*core,1.,22.,0.,vec3(0.)); }`,
-    }));
+    this.flame = makeFlame(seed, this.lit);
     this.flame.position.y = h + 0.009; g.add(this.flame);
   }
   setLit(on: boolean, now = false) { this.target = on ? 1 : 0; if (now) this.lit.value = this.target; }

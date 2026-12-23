@@ -18,12 +18,12 @@ export const shared = {
   uKeyK: { value: new THREE.Vector3(-0.56, 0.56, 0.61).normalize() },
   uShadowK: { value: null as THREE.Texture | null },
   uShadowMK: { value: new THREE.Matrix4() },
-  /** 칸마다의 빛 8x8: r 갈 수 있는 칸, g 잡을 수 있는 칸, b 지금 겨눈 칸 */
+  /** 칸마다의 빛 8x8: r 갈 수 있는 칸, g 잡을 수 있는 칸, b 지금 겨눈 칸, a 부서진 칸 */
   tSq: { value: new THREE.DataTexture(new Uint8Array(256), 8, 8, THREE.RGBAFormat) },
   tBN: { value: null as THREE.Texture | null },
   /** 눈사태 진행 0..1 */ uAva: { value: 0 },
-  uCandleP: { value: [new THREE.Vector3(), new THREE.Vector3()] },
-  uCandleI: { value: [0, 0] },
+  /** 0 내 촛불, 1 왕의 촛불, 2 성냥불 */ uCandleP: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
+  uCandleI: { value: [0, 0, 0] },
 };
 export const ID = { sky: 0, sea: 1, terrain: 2, table: 10, frame: 11, square: 12, wax: 13, brass: 14, iron: 15, drift: 16, flake: 20, tree: 21, flame: 22, king: 30, chair: 31, glint: 33, debris: 34, piece: 40 } as const;
 

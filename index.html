@@ -11,6 +11,7 @@ html,body{margin:0;height:100%;background:#333645;overflow:hidden;overscroll-beh
 touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 canvas{position:absolute;left:0;top:0;display:block;image-rendering:crisp-edges;image-rendering:pixelated;touch-action:none;outline:none}
 #fail{position:absolute;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:none;place-items:center;color:#e5e9f4;font:16px/1.6 sans-serif;padding:24px;text-align:center}
+#say{left:0;top:auto;pointer-events:none;transition:opacity .18s steps(3)}#live{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 #gear{position:absolute;right:calc(6px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));width:44px;height:44px;padding:0;border:0;background:none;display:grid;place-content:center;gap:4px;cursor:pointer}
 #gear i{display:block;width:18px;height:2px;background:#e5e9f4;outline:1px solid #0f1220}#gear i:nth-child(2){width:12px;justify-self:end}
 #prefs{position:absolute;right:calc(10px + env(safe-area-inset-right));top:calc(52px + env(safe-area-inset-top));background:#0f1220;border:2px solid #e5e9f4;min-width:216px}

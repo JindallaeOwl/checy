@@ -13,7 +13,7 @@ export function solidMaterial(o: SolidOpts) {
     defines: { [o.kind]: 1, ...(o.king ? { uKey: 'uKeyK', uShadow: 'uShadowK', uShadowM: 'uShadowMK' } : {}) },
     uniforms: {
       ...shared, uTone: { value: new THREE.Vector3(...o.tone) }, uId: { value: o.id }, uEdge: { value: o.edge ?? 1 },
-      uGrain: { value: o.grain ?? 1 }, uSpec: { value: o.spec ?? 0 },
+      uGrain: { value: o.grain ?? 1 }, uSpec: { value: o.spec ?? 0 }, uFrost: { value: 0 },
     },
     vertexShader: /* glsl */ `
       in float ao; 
@@ -35,8 +35,8 @@ export function solidMaterial(o: SolidOpts) {
       }`,
     fragmentShader: GOUT + /* glsl */ `
       in vec3 vP,vN,vL; in float vAO; in vec2 vI;
-      uniform vec3 uTone,uKey; uniform float uId,uEdge,uGrain,uSpec; uniform sampler2D uShadow,tSq; uniform mat4 uShadowM;
-      uniform vec3 uCandleP[2]; uniform float uCandleI[2];
+      uniform vec3 uTone,uKey; uniform float uId,uEdge,uGrain,uSpec,uFrost; uniform sampler2D uShadow,tSq; uniform mat4 uShadowM;
+      uniform vec3 uCandleP[3]; uniform float uCandleI[3];
       float shadow(vec3 p,vec3 n){
         vec4 s=uShadowM*vec4(p+n*.004,1.); vec3 c=s.xyz*.5+.5; if(any(lessThan(c,vec3(0.)))||any(greaterThan(c,vec3(1.)))) return 1.;
         float r=0.; for(int i=0;i<4;i++){ vec2 o=vec2(float(i&1)-.5,float(i>>1)-.5)*1.4/1024.; r+=step(c.z-.0012,texture(uShadow,c.xy+o).r);} return r*.25;
@@ -79,14 +79,18 @@ export function solidMaterial(o: SolidOpts) {
           shade+=.30*smoothstep(-.06,.02,vL.y-.03)*step(.01,uCandleI[int(vI.y)]);
         #endif
         float cs=0.; shade=min(shade,1.);
-        for(int i=0;i<2;i++){ vec3 d=uCandleP[i]-vP; float r2=dot(d,d); vec3 l=d*inversesqrt(r2);
+        for(int i=0;i<3;i++){ vec3 d=uCandleP[i]-vP; float r2=dot(d,d); vec3 l=d*inversesqrt(r2);
           float a=uCandleI[i]/(1.+r2*55.); shade+=a*max(dot(n,l)*.85+.15,0.); cs+=a*pow(max(dot(n,normalize(l+e)),0.),40.); }
         shade*=mix(.25,1.,vAO);
         float sp=(pow(max(dot(n,normalize(uKey+e)),0.),48.)*sh+cs)*uSpec;
         float v= shade<.5 ? mix(tone.x,tone.y,shade*2.) : mix(tone.y,tone.z,min((shade-.5)*2.,2.6));
         v+=tex+sp*2.6;
+        #ifdef PIECE
+          if(uFrost>0.){ float c=texture(tNoise,vec2(vL.x+vL.z*.6,vL.y)*13.).a*.6+texture(tNoise,vec2(vL.x-vL.z,vL.y*1.4)*34.).b*.4; float up=1.-vL.y*7.; float k=smoothstep(0.,.10,uFrost*1.35+up*.12-.40-c*.62); v=mix(v,3.9+1.1*smoothstep(.45,.6,c)+.5*n.y,k*.93); }
+        #endif
         #ifdef STONE
           if(uId>11.5){ vec2 q=vP.xz/${SQ.toFixed(3)}+4.; vec4 L=texelFetch(tSq,ivec2(clamp(q,0.,7.99)),0); vec2 c=abs(fract(q)-.5); float m=max(c.x,c.y), r=length(c);
+            if(L.a>.5){ float j=texture(tNoise,vP.xz*9.).b*.16+texture(tNoise,vP.xz*31.).b*.07, k=m+j-.115; if(k<.415) discard; if(k<.445) v=.4; } // 부서진 칸은 가장자리만 들쭉날쭉 남는다
             float dot_=1.-smoothstep(.13,.34,r), ring=smoothstep(.27,.40,m); float k=L.r*dot_+L.g*ring+L.b*(1.-smoothstep(.30,.62,r)); float w=.86+.14*sin(uTime*4.2-r*5.);
             v=mix(v,5.,clamp(k*w,0.,1.)*.92); v-=1.5*(L.r+L.g)*(1.-clamp(k*1.6,0.,1.))*smoothstep(2.6,3.6,v); g=mix(g,1.35,clamp(k,0.,1.)); }
         #endif

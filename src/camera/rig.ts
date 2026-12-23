@@ -42,7 +42,7 @@ export class CameraRig {
   closeUp(at: THREE.Vector3, dur = 0.35) { const f = this.poses.seat.fov, wide = this.cam.aspect < 1; const pos = new THREE.Vector3(at.x * 0.7 - (wide ? 0.10 : 0.13), wide ? 0.17 : 0.15, at.z + (wide ? 0.50 : 0.44)), d = at.clone().setY(0.115).sub(pos); this.poses.close = { pos, yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)) + 0.06, fov: f * 0.86 }; this.name = 'seat'; this.go('close', dur); }
   name: PoseName = 'seat';
   private from!: Pose; private cur!: Pose; private t = 1; private dur = 0.5;
-  private look = new THREE.Vector2(); private lookV = new THREE.Vector2(); readonly lookTarget = new THREE.Vector2();
+  private look = new THREE.Vector2(); private lookV = new THREE.Vector2(); readonly lookTarget = new THREE.Vector2(); /** 고른 물건 쪽으로 돌린 시선 */ readonly nudge = new THREE.Vector2();
   sway = 1;
   constructor(private half: number, private top: number) {}
   resize(aspect: number) {
@@ -58,7 +58,7 @@ export class CameraRig {
       c.pitch = f.pitch + (to.pitch - f.pitch) * k; c.yaw = f.yaw + (to.yaw - f.yaw) * k; c.fov = f.fov + (to.fov - f.fov) * k;
     }
     // 둘러보기: 스프링으로 따라가고 손을 떼면 돌아온다
-    for (const a of ['x', 'y'] as const) { this.lookV[a] += ((this.lookTarget[a] - this.look[a]) * 70 - this.lookV[a] * 15) * dt; this.look[a] += this.lookV[a] * dt; }
+    for (const a of ['x', 'y'] as const) { this.lookV[a] += ((this.lookTarget[a] + this.nudge[a] - this.look[a]) * 70 - this.lookV[a] * 15) * dt; this.look[a] += this.lookV[a] * dt; }
     const s = this.sway * (this.name === 'board' ? 0.45 : 1), br = Math.sin(time * 1.25);
     const cam = this.cam;
     cam.position.copy(this.cur.pos); cam.position.y += s * 0.0032 * br; cam.position.x += s * 0.0026 * Math.sin(time * 0.53);

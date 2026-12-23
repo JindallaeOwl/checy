@@ -3,7 +3,7 @@ import { createServer } from 'vite'; import { createRequire } from 'node:module'
 const pw = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright'); mkdirSync('shots', { recursive: true });
 const want = process.argv[2] ?? 'open', dev = process.argv[3] ?? 'phone', port = 5300 + (Math.random() * 300 | 0);
 const sv = await createServer({ server: { port, hmr: false, ws: false }, logLevel: 'error' }); await sv.listen(); const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const [w, h, d] = dev === 'phone' ? [390, 844, 3] : [1440, 900, 1], p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: d }); p.on('pageerror', (e) => console.log('ERR', e.message, e.stack?.split('\n')[1])); p.on('console', (m) => (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|AudioContext|WebSocket|websocket|Vite/.test(m.text()))) && console.log(m.text().slice(0, 900)));
+const [w, h, d] = dev === 'phone' ? [390, 844, 3] : [1440, 900, 1], p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: d }); p.on('pageerror', (e) => console.log('ERR', e.message, e.stack?.split('\n')[1])); p.on('console', (m) => (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|AudioContext/.test(m.text())))&&!/ebSocket|websocket|vite|Vite/.test(m.text()) && console.log(m.text().slice(0, 900)));
 await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => window.__stage, null, { timeout: 25000 }); await p.evaluate(() => { window.__stage.halt(); window.__stage.shot({}); });
 await p.waitForTimeout(1500); // 천 워커 준비
 /** 게임 시간을 sec 만큼 흘린다. 천 워커의 답을 기다리며 */

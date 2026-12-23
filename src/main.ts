@@ -14,6 +14,8 @@ import { King } from './king/king';
 import { MODELS } from './generated/models';
 import { CameraRig, quatOf } from './camera/rig';
 import { makePieces } from './scene/pieces';
+import { makeThings } from './scene/things';
+import { Caption } from './ui/caption';
 import { Game } from './play/game';
 import { Sound } from './audio/sound';
 import { Prefs } from './ui/prefs';
@@ -31,13 +33,13 @@ function start() {
   const layout = () => {
     const w = innerWidth, h = innerHeight; if (!w || !h) return;
     const res = pickResolution(w, h, devicePixelRatio || 1, 600, prefs.v.fine ? 0 : 1);
-    pipe.resize(res); rig.resize(res.w / res.h);
+    pipe.resize(res); rig.resize(res.w / res.h); game.spells.layout(res.w >= res.h); caption.layout(res.cssW / res.w, w, res.w < res.h ? h * 0.035 : 14);
     if (res.w < res.h) mine.group.position.set(-0.128, 0, 0.445); else mine.group.position.set(-0.37, 0, 0.2); // 가로 화면에선 보드 앞이 잘리므로 옆자리로
     pipe.setDitherAnchors(quatOf(rig.poses.seat), quatOf(rig.poses.board));
   };
   const sound = new Sound(), prefs = new Prefs((k) => { if (k === 'sound') sound.mute(prefs.v.sound); if (k === 'vibrate') { sound.vibrate = prefs.v.vibrate; if (prefs.v.vibrate) sound.buzz(20); } if (k === 'shake') game.fx.shakeOn = prefs.v.shake; if (k === 'fine') layout(); });
-  const candles = (m: boolean) => { mine.setLit(m); theirs.setLit(!m); };
-  const game = new Game(makePieces(), rig, king, { sound, flash: () => prefs.v.shake }, candles); scene.add(game.root);
+  const caption = new Caption(), candles = (m: boolean) => { mine.setLit(m); theirs.setLit(!m); };
+  const game = new Game(makePieces(), makeThings(), rig, king, { sound, flash: () => prefs.v.shake, say: (t) => caption.show(t), mirror: (eye, at, fov) => pipe.mirror(scene, eye, at, fov) }, candles); scene.add(game.root);
   sound.on = prefs.v.sound; sound.vibrate = prefs.v.vibrate; game.fx.shakeOn = prefs.v.shake;
   layout(); addEventListener('resize', layout); addEventListener('orientationchange', layout);
 
@@ -75,11 +77,11 @@ function start() {
   const step = (real: number) => {
     const dt = game.update(real, time, pipe.res.h); time += dt; shared.uTime.value = time;
     clear += (stormTo - clear) * (1 - Math.exp(-real * 2.1)); if (stormTo === 0 && clear < 0.004) clear = 0; storm = Math.max(clear, game.stormy);
-    pipe.uniforms.uInvert.value = game.invert; pipe.uniforms.uDim.value = game.dim; shared.uAva.value = game.ava; king.calm = game.still; rig.shake.copy(game.fx.shake); sound.ambience(real, storm, game.tension, game.still, time);
+    pipe.uniforms.uInvert.value = game.invert; pipe.uniforms.uDim.value = game.dim; shared.uAva.value = game.ava; const hush = Math.max(game.still, game.spells.frozen); king.calm = hush; pipe.uniforms.uWoozy.value = game.spells.woozy * (prefs.v.shake ? 1 : 0.25); rig.shake.copy(game.fx.shake); sound.ambience(real, storm, game.tension, hush, time);
     const jt = game.fx.jolt; board.position.y = jt.y; board.rotation.set(jt.rx, 0, jt.rz);
     pipe.uniforms.uStorm.value = storm * (0.86 + 0.14 * Math.sin(time * 0.7));
     rig.update(time, real);
-    snow.update(dt * (1 - 0.92 * game.still), storm, pipe.res.h);
+    snow.update(dt * (1 - 0.92 * game.still) * (1 - game.spells.frozen), storm, pipe.res.h);
     const fl = king.update(time, dt, storm), glow = (i: number, at: THREE.Vector3, L: number, size: number) => {
       v.copy(at).applyMatrix4(rig.cam.matrixWorldInverse); const z = -v.z;
       v.applyMatrix4(rig.cam.projectionMatrix); const f = pipe.res.h / 2 / Math.tan((rig.cam.fov * Math.PI) / 360);
@@ -87,7 +89,7 @@ function start() {
       pipe.uniforms.uGlowD.value[i].set(z, 0);
     };
     [mine, theirs].forEach((c, i) => { const L = c.update(time, dt, storm); glow(i, c.flamePos, L * 1.05, 0.13); });
-    glow(2, king.firePos, fl * 1.25, 0.42); glow(3, king.gemPos, king.gemGlow * 0.55, 0.11);
+    glow(2, king.firePos, fl * 1.25, 0.42); glow(3, king.gemPos, king.gemGlow * 0.55, 0.11); glow(4, game.spells.fireP, game.spells.fire * 1.1, 0.15);
     const su = (sky.material as THREE.ShaderMaterial).uniforms;
     v.copy(shared.uMoon.value).multiplyScalar(100).add(rig.cam.position).project(rig.cam);
     su.uMoonS.value.set((v.x * 0.5 + 0.5) * pipe.res.w, (v.y * 0.5 + 0.5) * pipe.res.h, (2 * Math.tan((rig.cam.fov * Math.PI) / 360)) / pipe.res.h);

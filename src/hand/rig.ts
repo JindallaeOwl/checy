@@ -44,6 +44,15 @@ export function solveGrip(r: number, open = 0): HandPose {
   }
   pose[3] = [-0.02, 0.62 + r * 6, 0.95, 0.6]; pose[4] = [-0.05, 0.72 + r * 5, 0.98, 0.62]; return pose;
 }
+/** 축이 손바닥을 가로지르는(+x) 굵기 r 의 자루를 움켜쥐는 자세와 그 축의 자리. open 은 손가락이 떨어진 정도 */
+export const FIST = (r: number): V => [0.004, -(0.0150 + r), 0.0700];
+export function solveFist(r: number, open = 0): HandPose {
+  const c = FIST(r), pose = RELAX.map((q) => [...q] as Curl), R = r + open;
+  for (let f = 0; f < 5; f++) { const lo: Curl = f ? [-0.10, 0.1, 0.05, 0.05] : [-0.5, -0.6, -0.25, -0.2], hi: Curl = f ? [0.10, 1.65, 1.85, 1.25] : [1.1, 1.2, 1.1, 1.1], q = pose[f], F = FINGERS[f], home = f ? [0, 0.9, 1.1, 0.7] : [0.3, 0.6, 0.4, 0.4];
+    const cost = (k: Curl) => { const p = chain(f, k).p; let s = 0; for (let j = 1; j < 4; j++) { const e = Math.hypot(p[j][1] - c[1], p[j][2] - c[2]) - R - F.r[j]; s += (e < 0 ? 3 : 1) * e * e * 1e6 * (f ? [0, 0.6, 1, 1][j] : [0, 0.1, 0.5, 1.4][j]); } if (f) { const a = Math.atan2(p[3][2] - c[2], -(p[3][1] - c[1])); s += Math.max(0, a + 0.9) ** 2 * 6 * (1 - Math.min(1, open * 30)); } else { const e = p[3][2] - (c[2] + R * 0.5); s += e * e * 6e4 + (p[3][0] - 0.036) ** 2 * 4e4; } for (let j = 0; j < 4; j++) s += (k[j] - home[j]) ** 2 * 0.10; return s; };
+    let step = 0.3, best = cost(q); while (step > 0.001) { let moved = false; for (const mv of MOVES) for (const s of [1, -1]) { const k = [...q] as Curl; for (let j = 0; j < 4; j++) k[j] = Math.max(lo[j], Math.min(hi[j], k[j] + mv[j] * s * step)); const v = cost(k); if (v < best) { best = v; q.splice(0, 4, ...k); moved = true; } } if (!moved) step *= 0.6; } }
+  return pose;
+}
 export const mixPose = (a: HandPose, b: HandPose, t: number): HandPose => a.map((c, i) => c.map((q, k) => q + (b[i][k] - q) * t) as Curl);
 /** 두 마디 팔. 뼈 길이는 절대 변하지 않는다. 못 닿으면 손이 모자란 만큼 덜 간다(short). */
 export function arm(S: V, T: V, up: number, fore: number, pole: V) {

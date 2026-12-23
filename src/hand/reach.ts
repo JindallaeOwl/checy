@@ -13,6 +13,7 @@ export function kingNeed(s: 0 | 1, W: V3) {
 }
 export function kingReach(s: 0 | 1, W: V3, e = kingNeed(s, W)): Pose {
   const sx = s ? 1 : -1, q = bodyAt(s, e), push: [number, number] = [0, 0]; push[s] = q.push; const hand = [[...BASE.hand[0]], [...BASE.hand[1]]] as [V3, V3], elbow = [[...BASE.elbow[0]], [...BASE.elbow[1]]] as [V3, V3];
-  hand[s] = W; const up = ss(-0.66, -0.30, W[2]); elbow[s] = [sx, -0.15 + 0.02 * up, 0.12 - 0.42 * up]; hand[1 - s] = add(hand[1 - s], [0, 0, 0.05 * Math.min(1, e)]);
+  hand[s] = W; const up = ss(-0.66, -0.30, W[2]); elbow[s] = [sx, -0.15 + 0.02 * up, 0.12 - 0.42 * up]; { const h = ss(0.36, 0.58, W[1]); elbow[s] = [sx * (1 - 0.45 * h), elbow[s][1] - 0.85 * h, elbow[s][2] + 0.10 * h]; } // 손을 얼굴께로 들면 팔꿈치는 아래로 처진다
+  hand[1 - s] = add(hand[1 - s], [0, 0, 0.05 * Math.min(1, e)]);
   return { ...BASE, lean: q.lean, twist: q.twist, push, hand, elbow };
 }

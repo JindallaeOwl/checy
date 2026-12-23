@@ -1,0 +1,3 @@
+#!/bin/bash
+# 왕이 물건을 쓰는 필름: tools/kfilm.sh 번호:초,초 ...
+cd "$(dirname "$0")/.."; for q in "$@"; do i=${q%%:*}; (IT=$i WHO=${WHO:-king} TAG=k$i AT=${q#*:} timeout 100 node tools/play.mjs item ${DEV:-phone} 2>&1 | grep -v "^$" | cut -c1-300; python3 tools/tile.py shots/k$i.png ${W:-260} 6 "${CROP:-x}" shots/p_itemk${i}_${DEV:-phone}_*.png) & done; wait

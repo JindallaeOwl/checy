@@ -1,4 +1,5 @@
-import { createServer } from 'vite'; import { createRequire } from 'node:module'; import { execSync } from 'node:child_process';
-const pw = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright'), sv = await createServer({ server: { port: 5188 }, logLevel: 'error' }); await sv.listen();
-const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 1820, height: 1120 } }); p.on('pageerror', (e) => { console.log('ERR', e.message); process.exit(1); });
-await p.goto('http://localhost:5188/tools/look.html'); await p.waitForFunction(() => window.__ok, null, { timeout: 100000 }); await p.locator('#c').screenshot({ path: 'shots/_look.png' }); await b.close(); await sv.close();
+// 모델 보기 화면을 찍는다. node tools/look.mjs [look|look2]
+import { createServer } from 'vite'; import { createRequire } from 'node:module'; import { execSync } from 'node:child_process'; import { mkdirSync } from 'node:fs';
+const pw = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright'), n = process.argv[2] ?? 'look', port = 5100 + (Math.random() * 150 | 0); mkdirSync('shots', { recursive: true });
+const sv = await createServer({ server: { port, hmr: false, ws: false }, logLevel: 'error' }); await sv.listen(); const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 1800, height: 1100 } }); p.on('pageerror', (e) => console.log('ERR', e.message));
+await p.goto(`http://localhost:${port}/tools/${n}.html`); console.log(await (await p.waitForFunction(() => window.__ok, null, { timeout: 60000 })).jsonValue()); await p.locator('#c').screenshot({ path: `shots/${n}.png` }); await b.close(); await sv.close(); process.exit(0);

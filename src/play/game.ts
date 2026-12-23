@@ -2,8 +2,12 @@ import * as THREE from 'three';
 import { ID, shared } from '../render/shared';
 import { BOARD_TOP, FRAME, SQ, squarePos } from '../scene/table';
 import { HEIGHT, type PieceModels } from '../scene/pieces';
-import { B, file, initial, K, load, moves, N, P, play, Q, R, rank, save, type Move, type Outcome, type State } from '../game/chess';
-import { LEVELS, think, type Level, type Thought } from '../game/ai';
+import { B, file, initial, K, load, moves, N, P, pass, plain, play, Q, R, rank, save, type Move, type Outcome, type State } from '../game/chess';
+import { decide, LEVELS, think, type Level, type Plan } from '../game/ai';
+import { deal, draw, fateMove, peek } from '../game/items';
+import type { ThingModels } from '../scene/things';
+import { Spells } from './spells';
+import type { Thing } from './shelf';
 import AiWorker from '../game/ai.worker?worker&inline';
 import type { King } from '../king/king';
 import { type CameraRig } from '../camera/rig';
@@ -12,43 +16,51 @@ import { Fx, pieceMat } from './fx';
 import { KingActor, type Job } from './actor';
 import { Mood } from './mood';
 import { Carry, CARRY, smooth, strike, type Beat, type Pose1, type Strike } from './motion';
-interface Man { type: number; side: 1 | -1; sq: number; m: THREE.Mesh; /** 들썩임 */ y: number; v: number; tx: number; tz: number; vx: number; vz: number; held: boolean; yaw: number; rise: number; /** 든 기물 1, 들고 있는 동안의 나머지 -1 */ lit: number; /** 제자리로 돌아가는 중 */ home: Carry | null }
-type Phase = 'storm' | 'mine' | 'mystrike' | 'think' | 'his' | 'choose' | 'end' | 'over';
-const UP = new THREE.Vector3(0, 1, 0), KEY = 'silver-king-3', clampD = (x: number, a: number) => Math.max(-a, Math.min(a, x));
+interface Man { type: number; side: 1 | -1; sq: number; m: THREE.Mesh; /** 들썩임 */ y: number; v: number; tx: number; tz: number; vx: number; vz: number; held: boolean; yaw: number; rise: number; /** 든 기물 1, 들고 있는 동안의 나머지 -1 */ lit: number; /** 제자리로 돌아가는 중 */ home: Carry | null; /** 얼어붙었는가, 서리가 퍼진 정도 */ iced: number; frost: number; rime: THREE.Mesh | null }
+type Phase = 'storm' | 'mine' | 'mystrike' | 'think' | 'his' | 'choose' | 'use' | 'end' | 'over';
+const UP = new THREE.Vector3(0, 1, 0), KEY = 'silver-king-4', clampD = (x: number, a: number) => Math.max(-a, Math.min(a, x));
 const at = (sq: number) => squarePos(file(sq), rank(sq));
-export interface Hooks { sound: Sound; flash: () => boolean }
+const fresh = () => deal(initial(), Math.random), gift = () => draw(Math.random);
+export interface Hooks { sound: Sound; flash: () => boolean; /** 짧은 설명을 띄운다. 빈 글이면 지운다 */ say: (t: string) => void; mirror: (eye: THREE.Vector3, at: THREE.Vector3, fov: number) => THREE.Texture | null }
 export class Game {
   readonly root = new THREE.Group(); readonly fx: Fx; readonly actor = new KingActor(); phase: Phase = 'storm'; state: State = initial(); level = 0;
-  private men: Man[] = []; private ai: Worker | null = null; private aiId = 0; private wait: Thought | null = null; private thinkT = 0; private waited = 0; readonly mood = new Mood(); /** 왕이 보는 형세 */ score = 0; private hold = 0; private combo = { 1: 0, '-1': 0 };
+  men: Man[] = []; private ai: Worker | null = null; private aiId = 0; private wait: Plan | null = null; /** 이번 차례에 왕이 생각한 시간(ms) */ private spent = 0; private side = 0; private onLook: ((r: { from: number; to: number; promo: number; king: boolean }) => void) | null = null; private lookId = 0; private press: { t?: Thing; to?: number } | null = null; readonly spells: Spells; private thinkT = 0; private waited = 0; readonly mood = new Mood(); /** 왕이 보는 형세 */ score = 0; private hold = 0; private combo = { 1: 0, '-1': 0 };
   // 내가 든 기물
   private held: Man | null = null; private hp = new THREE.Vector3(); private hq = new THREE.Quaternion(); private carry = new Carry(); private grabT = 0; private legal: Move[] = []; private hover = -1; private want: THREE.Vector3 | null = null; private drag = false; private queued: Move | null = null;
   private st: { s: Strike; t: number; mv: Move; second?: boolean; done: (() => void) } | null = null; private lift = 0;
   private sweepT = 0; private lastTo = 0; private promo: { mv: Move[]; men: THREE.Mesh[]; t: number } | null = null; private danger = 0; private beatT = 0; dim = 0; still = 0; ava = 0; private inv = 0; private endT = 0; private won = false; boost = 1; private reveal = 0; stormy = 0;
-  constructor(private models: PieceModels, private rig: CameraRig, king: King, private hooks: Hooks, private candles: (mine: boolean) => void) {
-    this.fx = new Fx(models); this.root.add(this.fx.group);
+  constructor(readonly models: PieceModels, things: ThingModels, readonly rig: CameraRig, king: King, readonly hooks: Hooks, private candles: (mine: boolean) => void) {
+    this.fx = new Fx(models); this.root.add(this.fx.group); this.spells = new Spells(this, things);
     king.act = (t, dt) => this.actor.step(t, dt); this.actor.onCue = (k, p) => { const S = hooks.sound; if (k === 'clap') { S.clap(); this.fx.snow(p.clone().setY(p.y - 0.05), 5, 0.10, 0.05, 0.7); } else if (k === 'gem') S.crystal(); else { S.ice(); this.fx.snow(p, 46, 0.36, 0.22, 1); } }; this.fx.onTick = (k) => hooks.sound.tick(k);
-    try { this.ai = new AiWorker(); this.ai.onmessage = (e) => { if (e.data.id === this.aiId) this.wait = e.data; }; this.ai.onerror = (e) => { console.warn('AI 워커를 못 켜서 여기서 생각한다', e.message); this.ai = null; if (this.phase === 'think' && !this.wait) this.wait = think(this.state, this.lv()); }; } catch (e) { console.warn(e); }
-    let s: State | null = null; try { const o = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (o) { s = load(o.s); this.level = Math.max(0, Math.min(4, o.level | 0)); } } catch { /* 저장소가 막힌 환경 */ } this.setup(s ?? initial());
+    try { this.ai = new AiWorker(); this.ai.onmessage = (e) => { if (e.data.look) { if (e.data.id === this.lookId) this.looked(e.data.move, e.data.king); } else if (e.data.id === this.aiId) this.wait = e.data; }; this.ai.onerror = (e) => { console.warn('AI 워커를 못 켜서 여기서 생각한다', e.message); this.ai = null; if (this.phase === 'think' && !this.wait) this.wait = decide(this.state, this.lv(), Math.random, this.spent); if (this.onLook) this.peek(this.onLook); }; } catch (e) { console.warn(e); }
+    let s: State | null = null; try { const o = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (o) { s = load(o.s); this.level = Math.max(0, Math.min(4, o.level | 0)); } } catch { /* 저장소가 막힌 환경 */ } this.setup(s ?? fresh());
   }
   private lv(): Level { return LEVELS[this.level]; }
   private store() { try { localStorage.setItem(KEY, JSON.stringify({ s: this.state.winner ? null : save(this.state), level: this.level })); } catch { /* 저장소가 막힌 환경 */ } }
-  private add(type: number, side: 1 | -1, sq: number) { const i = this.men.length, m = new THREE.Mesh(this.models.whole[type], pieceMat(side, ID.piece + (this.ids++ % 60))); m.layers.enable(1); m.frustumCulled = false; this.root.add(m); const q: Man = { type, side, sq, m, y: 0, v: 0, tx: 0, tz: 0, vx: 0, vz: 0, held: false, yaw: (side < 0 ? Math.PI : 0) + Math.sin(i * 7.7) * 0.10, rise: 1, lit: 0, home: null }; this.men.push(q); return q; }
+  add(type: number, side: 1 | -1, sq: number) { const i = this.men.length, m = new THREE.Mesh(this.models.whole[type], pieceMat(side, ID.piece + (this.ids++ % 60))); m.layers.enable(1); m.frustumCulled = false; this.root.add(m); const q: Man = { type, side, sq, m, y: 0, v: 0, tx: 0, tz: 0, vx: 0, vz: 0, held: false, yaw: (side < 0 ? Math.PI : 0) + Math.sin(i * 7.7) * 0.10, rise: 1, lit: 0, home: null, iced: 0, frost: 0, rime: null }; this.men.push(q); return q; }
   private ids = 0;
-  setup(s: State) { for (const m of this.men) this.drop(m); this.men = []; this.fx.clear(); this.state = s; for (let i = 0; i < 64; i++) if (s.board[i]) this.add(Math.abs(s.board[i]), Math.sign(s.board[i]) as 1 | -1, i); this.combo = { 1: 0, '-1': 0 }; this.light(); }
+  setup(s0: State) { const s: State = { ...plain(), ...s0 }; this.press = null; this.side = 0; for (const m of this.men) this.drop(m); this.men = []; this.fx.clear(); this.state = s; for (let i = 0; i < 64; i++) if (s.board[i]) this.add(Math.abs(s.board[i]), Math.sign(s.board[i]) as 1 | -1, i); this.combo = { 1: 0, '-1': 0 }; this.spells.setup(s); }
   private drop(m: Man) { this.root.remove(m.m); (m.m.material as THREE.Material).dispose(); }
   private man(sq: number) { return this.men.find((m) => m.sq === sq); }
   /** 눈보라가 걷히면 시작 */
   begin() { if (this.phase !== 'storm') return; this.hooks.sound.snuff(true); this.turn(); }
-  private turn() { if (this.state.winner) return; this.danger = this.state.turn > 0 ? +this.threat(1) : 0; this.boost = 1; if (this.state.turn > 0) { this.phase = 'mine'; this.actor.gaze = null; this.mood.wait(this.actor.posing ? 3 : 0); this.candles(true); this.store(); } else { this.phase = 'think'; this.candles(false); this.wait = null; this.thinkT = 0; this.waited = this.hold = 0; this.actor.gaze = null; this.rig.go('seat', 0.55); this.aiId++; if (this.ai) this.ai.postMessage({ id: this.aiId, state: this.state, level: this.lv() }); else this.wait = think(this.state, this.lv()); } }
+  /** 성냥불에 비칠 수를 묻는다. 왕이 실제로 생각하는 만큼 생각한다 */
+  peek(f: NonNullable<Game['onLook']>) { this.onLook = f; this.lookId++; if (this.ai) this.ai.postMessage({ id: this.lookId, state: this.state, level: this.lv(), spent: 0, peek: true }); else { const s = peek(this.state), m = think(s, this.lv()).move; this.looked(m, Math.abs(s.board[m.cap ?? -1] ?? 0) === K); } }
+  private looked(m: Move, king: boolean) { const f = this.onLook; this.onLook = null; f?.({ from: m.from, to: m.to, promo: m.promo ?? 0, king }); }
+  /** 물건을 다 썼다. 다시 내 차례 */
+  used() { this.phase = 'mine'; this.boost = 1; this.actor.gaze = null; if (this.rig.name === 'close') this.rig.go('seat', 0.5); this.danger = +this.threat(1); this.light(); this.store(); }
+  /** 종을 눌러 덤을 쓰지 않고 넘긴다 */
+  ring() { this.spells.bell.press = 1; this.spells.bell.nudge(0.05); this.hooks.sound.bell(); this.fx.snow(this.spells.bell.home, 8, 0.18, 0.15); this.settle(pass(this.state), null, 1, null); }
+  private turn() { if (this.state.winner) return; const again = this.side === this.state.turn; if (!again) { this.side = this.state.turn; this.spent = 0; } this.danger = this.state.turn > 0 ? +this.threat(1) : 0; this.boost = 1; if (this.state.turn > 0) { this.phase = 'mine'; this.actor.gaze = null; this.mood.wait(this.actor.posing ? 3 : 0); this.candles(true); this.store(); } else { this.phase = 'think'; this.candles(false); this.wait = null; this.thinkT = 0; this.waited = 0; this.hold = again ? 0.12 : 0; this.actor.gaze = null; this.rig.go('seat', 0.55); this.aiId++; if (this.ai) this.ai.postMessage({ id: this.aiId, state: this.state, level: this.lv(), spent: this.spent }); else this.wait = decide(this.state, this.lv(), Math.random, this.spent); } }
   private threat(side: 1 | -1) { const k = this.state.board.indexOf(side * K); return k >= 0 && moves({ ...this.state, turn: -side as 1 | -1 }, true).some((m) => m.cap === k); }
   // ---- 칸의 빛
-  private light() { const d = (shared.tSq.value.image.data as unknown as Uint8Array); d.fill(0); const on = this.held && this.phase === 'mine'; if (on) for (const m of this.legal) { const i = (file(m.to) + (7 - rank(m.to)) * 8) * 4; d[i + (m.cap !== undefined ? 1 : 0)] = 235; if (m.to === this.hover) d[i + 2] = 200; } shared.tSq.value.needsUpdate = true; }
+  light() { const d = (shared.tSq.value.image.data as unknown as Uint8Array); d.fill(0); const on = this.held && this.phase === 'mine'; if (on) for (const m of this.legal) { const i = (file(m.to) + (7 - rank(m.to)) * 8) * 4; d[i + (m.cap !== undefined ? 1 : 0)] = 235; if (m.to === this.hover) d[i + 2] = 200; } const sl = this.phase === 'mine' && this.spells?.sel; if (sl && sl.slot >= 0 && this.spells.squares) for (const q of sl.to) { const i = (file(q) + (7 - rank(q)) * 8) * 4; d[i + (this.state.board[q] ? 1 : 0)] = 235; if (q === sl.hover) d[i + 2] = 200; } if (this.spells) for (let q = 0; q < 64; q++) if (this.spells.isPit(q)) d[(file(q) + (7 - rank(q)) * 8) * 4 + 3] = 255; shared.tSq.value.needsUpdate = true; }
   // ---- 입력(화면 좌표는 css px)
-  private project(p: THREE.Vector3) { const v = p.clone().project(this.rig.cam); return new THREE.Vector2((v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight); }
+  project(p: THREE.Vector3) { const v = p.clone().project(this.rig.cam); return new THREE.Vector2((v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight); }
   private ground(x: number, y: number, h: number) { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.rig.cam); return r.ray.intersectPlane(new THREE.Plane(UP, -h), new THREE.Vector3()); }
-  private axis(m: { p: THREE.Vector3; h: number }, x: number, y: number) { const a = this.project(m.p), b = this.project(m.p.clone().setY(m.p.y + m.h)), d = b.clone().sub(a), t = Math.max(0, Math.min(1, ((x - a.x) * d.x + (y - a.y) * d.y) / Math.max(1, d.lengthSq()))); return Math.hypot(a.x + d.x * t - x, a.y + d.y * t - y); }
-  private near<T>(l: T[], f: (t: T) => number, max: number) { let b: T | null = null, bd = max; for (const q of l) { const d = f(q); if (d < bd) { bd = d; b = q; } } return b !== null ? { q: b, d: bd } : null; }
-  private get tol() { const a = this.project(new THREE.Vector3(0, BOARD_TOP, 0)), b = this.project(new THREE.Vector3(SQ, BOARD_TOP, 0)); return Math.max(24, a.distanceTo(b) * 0.72); }
+  axis(m: { p: THREE.Vector3; h: number }, x: number, y: number) { const a = this.project(m.p), b = this.project(m.p.clone().setY(m.p.y + m.h)), d = b.clone().sub(a), t = Math.max(0, Math.min(1, ((x - a.x) * d.x + (y - a.y) * d.y) / Math.max(1, d.lengthSq()))); return Math.hypot(a.x + d.x * t - x, a.y + d.y * t - y); }
+  near<T>(l: T[], f: (t: T) => number, max: number) { let b: T | null = null, bd = max; for (const q of l) { const d = f(q); if (d < bd) { bd = d; b = q; } } return b !== null ? { q: b, d: bd } : null; }
+  get tol() { const a = this.project(new THREE.Vector3(0, BOARD_TOP, 0)), b = this.project(new THREE.Vector3(SQ, BOARD_TOP, 0)); return Math.max(24, a.distanceTo(b) * 0.72); }
   /** 겹쳐 보일 때는 움직일 수 있는 것 중 앞에 있는 기물이 이긴다. 몸통을 벗어난 곳을 눌렀으면 가까운 것 중 움직일 수 있는 기물을 먼저 본다 */
   private pickMine(x: number, y: number) {
     const L = this.men.filter((m) => m.side > 0 && !m.held).map((q) => { const p = at(q.sq), a = this.project(p), b = this.project(p.clone().setX(p.x + SQ)); return { q, d: this.axis({ p, h: HEIGHT[q.type] * 0.9 }, x, y), r: a.distanceTo(b) * 0.27, z: p.distanceTo(this.rig.cam.position) }; });
@@ -58,25 +70,30 @@ export class Game {
   private pickTo(x: number, y: number) { const to = [...new Map(this.legal.map((m) => [m.to, m])).values()]; return this.near(to, (m) => { const e = m.cap === m.to ? this.man(m.to) : null, g = this.axis({ p: at(m.to), h: e ? HEIGHT[e.type] * 0.9 : 0.001 }, x, y); return g; }, this.tol); }
   /** 눌렀을 때. 둘러보기로 넘겨야 하면 false */
   down(x: number, y: number): boolean {
-    if (this.phase === 'choose') return true; if (this.phase !== 'mine') return false; if (this.queued) return true;
+    if (this.phase === 'choose') return true; if (this.phase !== 'mine') return false; if (this.queued) return true; const o0 = this.touch(x, y); if (o0 !== null) return o0;
     if (this.held) { const t = this.pickTo(x, y), o = this.pickMine(x, y), g = t && this.ground(x, y, BOARD_TOP), mid = !!g && at(t!.q.to).distanceTo(g) < SQ * 0.32; /* 앞에 선 내 기물의 머리가 가려도 빛나는 칸의 가운데는 그 칸이다 */ if (t && (mid || !o || t.d <= o.d)) { this.hover = t.q.to; this.light(); return true; } if (o) { this.back(); this.grab(o.q, x, y); return true; } return true; }
     const o = this.pickMine(x, y); if (!o) return false; return this.grab(o.q, x, y);
   }
+  /** 물건, 종, 빛나는 대상. 상관없는 곳이면 null */
+  private touch(x: number, y: number): boolean | null {
+    this.press = null; const S = this.spells, sel = S.sel, h = S.hit(x, y); if (sel) { const to = S.target(x, y); if (to >= 0 && !(h && h.t === sel.t && h.d < 14)) { this.press = { to }; sel.hover = S.squares ? to : -1; this.light(); return true; } }
+    if (h && !(this.held && this.pickTo(x, y))) { const o = this.pickMine(x, y); if (!o || h.d <= o.d) { this.press = { t: h.t }; return true; } }
+    if (sel) { S.deselect(); return this.pickMine(x, y) ? null : true; } return null; }
   private grab(m: Man, x: number, y: number) {
     const l = moves(this.state).filter((q) => q.from === m.sq); if (!l.length) { this.hooks.sound.nope(); m.vx += 5; m.v += 0.10; return true; }
     this.held = m; m.held = true; this.legal = l; this.raise(m); this.drag = false; this.hover = -1; this.sx = x; this.sy = y; this.rig.go('board', 0.42); this.light(); return true; }
   /** 기물이 제자리에서 들리기 시작한다 */
   private raise(m: Man) { this.carry.start(m.home ? m.home.p : at(m.sq).setY(BOARD_TOP + m.y), 1.3); m.home = null; m.y = m.v = 0; this.carry.pose(HEIGHT[m.type] * 0.8, this.hp, this.hq); this.grabT = 0; this.lift = 0; this.want = null; this.hooks.sound.pick(m.type); }
   private sx = 0; private sy = 0;
-  move(x: number, y: number) { if (this.phase !== 'mine' || !this.held || this.queued) return; if (!this.drag && Math.hypot(x - this.sx, y - this.sy) > 9) this.drag = true; this.sx = this.drag ? x : this.sx; this.sy = this.drag ? y : this.sy; if (this.drag) this.aim(); }
+  move(x: number, y: number) { if (this.press) return; if (this.phase !== 'mine' || !this.held || this.queued) return; if (!this.drag && Math.hypot(x - this.sx, y - this.sy) > 9) this.drag = true; this.sx = this.drag ? x : this.sx; this.sy = this.drag ? y : this.sy; if (this.drag) this.aim(); }
   /** 손가락보다 위로 띄우고, 가까운 유효 칸으로 끌어당긴다. 카메라가 움직이는 동안에도 매 프레임 다시 푼다 */
   private aim() { const up = Math.min(64, innerHeight * 0.07), g = this.ground(this.sx, this.sy - up, BOARD_TOP); if (!g) return; const lim = FRAME + 0.05; g.x = clampD(g.x, lim); g.z = clampD(g.z, lim); const n = this.near(this.legal, (m) => at(m.to).distanceTo(g), SQ * 0.95), h = n ? n.q.to : -1; if (h !== this.hover) { this.hover = h; if (h >= 0) this.hooks.sound.buzz(3); this.light(); } this.want = g.setY(BOARD_TOP + SQ); }
   up(x: number, y: number) {
-    if (this.phase === 'choose') { this.choose(x, y); return; } if (this.phase !== 'mine' || !this.held || this.queued) return;
+    if (this.phase === 'choose') { this.choose(x, y); return; } if (this.press) { const p = this.press; this.press = null; if (this.phase !== 'mine') return; if (p.t) { if (this.held) this.back(); this.spells.tapThing(p.t); } else this.spells.cast(this.spells.sel!.slot, p.to!); return; } if (this.phase !== 'mine' || !this.held || this.queued) return;
     if (this.drag) { this.aim(); const h = this.hover; this.drag = false; if (h >= 0) this.commit(h); else this.back(); return; }
     if (this.hover >= 0) { this.commit(this.hover); return; } if (this.lift > 0.5) { const o = this.pickMine(x, y); if (!o) { const m = this.axis({ p: at(this.held.sq), h: 0.1 }, x, y); if (m > this.tol || this.grabT > 0.3) this.back(); } }
   }
-  cancel() { if (this.phase === 'mine' && this.held && !this.queued) this.back(); }
+  cancel() { this.press = null; if (this.phase === 'mine' && this.held && !this.queued) this.back(); }
   /** 제자리에 도로 내려놓는다 */
   private back() { const m = this.held; if (!m) return; this.held = null; m.held = false; this.legal = []; this.hover = -1; m.y = m.v = 0; m.home = this.carry; this.carry = new Carry(); this.light(); }
   private commit(to: number) { const l = this.legal.filter((m) => m.to === to); this.hover = to; this.light(); if (l.length > 1) { this.offer(l); return; } this.queued = l[0]; }
@@ -99,12 +116,12 @@ export class Game {
       case 'land': { const p = tip(); S.land(type, v ? 0.75 : 1); this.fx.slam(p.x, p.z, v ? 0.5 : 0.62 + type * 0.05); this.fx.snow(p.clone().setY(BOARD_TOP), v ? 14 : 26, 0.34, 0.22); this.hop(p, v ? 0.12 : 0.20 + type * 0.015); if (!v) this.fx.stop(0.030); if (mv.promo) this.promote(mv, side); break; } } };
   }
   private promote(mv: Move, side: 1 | -1) { const m = this.men.find((q) => q.held && q.side === side) ?? this.man(mv.from); if (!m) return; this.fx.shatter(P, side, at(mv.to), new THREE.Quaternion(), (q) => new THREE.Vector3(q.x * 40, 0.5 + Math.random() * 0.6, q.z * 40)); m.type = mv.promo!; m.m.geometry = this.models.whole[m.type]; this.fx.snow(at(mv.to), 60, 0.5, 0.8, 1.2); this.hooks.sound.shimmer(); this.flash(0.05); m.rise = 0; }
-  private flash(sec: number) { if (this.hooks.flash()) this.inv = Math.max(this.inv, sec); }
-  private hop(p: THREE.Vector3, k: number) { for (const m of this.men) { if (m.held) continue; const q = at(m.sq), dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d < 0.01) continue; const f = k * Math.exp(-d / 0.10); if (f < 0.012) continue; m.v += f * (0.85 + Math.random() * 0.3); m.vx += (dz / d) * f * 14; m.vz += (-dx / d) * f * 14; } }
+  flash(sec: number) { if (this.hooks.flash()) this.inv = Math.max(this.inv, sec); }
+  hop(p: THREE.Vector3, k: number) { this.spells.hop(p, k * 0.7); for (const m of this.men) { if (m.held) continue; const q = at(m.sq), dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d < 0.01) continue; const f = k * Math.exp(-d / 0.10); if (f < 0.012) continue; m.v += f * (0.85 + Math.random() * 0.3); m.vx += (dz / d) * f * 14; m.vz += (-dx / d) * f * 14; } }
   private fell(side: 1 | -1) { this.won = side < 0; this.phase = 'end'; this.endT = 0; this.fx.slow(0.22, 0.9); this.level = Math.max(0, Math.min(4, this.level + (this.won ? 1 : -1))); }
   /** 수가 끝나 보드 상태를 확정한다 */
-  private settle(o: Outcome, mv: Move, side: 1 | -1, who: Man) {
-    who.sq = this.lastTo = mv.to; if (!mv.promo) who.type = Math.abs(o.state.board[mv.to]) || who.type; this.combo[side] = o.captured ? this.combo[side] + 1 : 0; this.state = o.state;
+  private settle(o: Outcome, mv: Move | null, side: 1 | -1, who: Man | null) {
+    if (mv && who) { who.sq = this.lastTo = mv.to; if (!mv.promo) who.type = Math.abs(o.state.board[mv.to]) || who.type; } this.combo[side] = o.captured ? this.combo[side] + 1 : 0; this.state = o.state; if (o.gain) this.spells.gain(side, o.gain); if (o.state.turn !== side || o.state.winner) this.spells.turnOver(); if (side < 0 && o.state.turn > 0) this.spells.unghost(); this.spells.forget(); this.spells.sync(o.state); if (o.state.turn < 0 && o.state.fate && !o.state.winner && !fateMove(o.state)) { o.state.fate = null; this.spells.unghost(); this.hooks.sound.snuff(false); }
     if (this.rig.name === 'close') this.rig.go('seat', 0.55);
     if (o.falls.length) { this.hooks.sound.crack(); this.fx.slam(0.1, 0, 2.6); this.fx.kick(0.010); this.hop(new THREE.Vector3(0, 0, 0), 0.5); for (const f of o.falls) { const m = this.man(f.sq); if (!m) continue; const p = at(m.sq), l = Math.abs(p.x) > Math.abs(p.z) ? new THREE.Vector3(Math.sign(p.x) || 1, 0, 0) : new THREE.Vector3(Math.sign(p.x) || 1, 0, Math.sign(p.z) * 0.6); this.men = this.men.filter((q) => q !== m); this.fx.topple(m.m.geometry, m.side, m.m.position, l.multiplyScalar(0.75).setY(0.75)); this.drop(m); } }
     if (o.state.winner && this.phase !== 'end') { const lose = -o.state.winner as 1 | -1, k = this.men.find((m) => m.type === K && m.side === lose); if (k) { this.hooks.sound.hit(K, K, 0); this.fx.shatter(K, lose, k.m.position, k.m.quaternion, (c) => new THREE.Vector3(c.x * 20, 0.3, c.z * 20)); this.men = this.men.filter((m) => m !== k); this.drop(k); } this.fell(lose); }
@@ -112,7 +129,7 @@ export class Game {
   }
   // ---- 내 수
   private launch() {
-    const m = this.held!, mv = this.queued!; this.queued = null; this.phase = 'mystrike'; this.legal = []; const from = at(mv.from), to = at(mv.to), cap = mv.cap !== undefined ? at(mv.cap) : null, o = play(this.state, mv), v = mv.cap !== undefined ? this.man(mv.cap)! : null; if (v?.type === K || (v?.type === Q) || (m.type === K && v)) this.rig.closeUp(cap!, 0.30); this.light();
+    const m = this.held!, mv = this.queued!; this.queued = null; this.phase = 'mystrike'; this.legal = []; const from = at(mv.from), to = at(mv.to), cap = mv.cap !== undefined ? at(mv.cap) : null, o = play(this.state, mv, gift), v = mv.cap !== undefined ? this.man(mv.cap)! : null; if (v?.type === K || (v?.type === Q) || (m.type === K && v)) this.rig.closeUp(cap!, 0.30); this.light();
     const dir = (cap ?? to).clone().sub(from).setY(0).normalize(), fire = this.beat(1, m.type, mv, dir, () => to), s = strike(m.type, { p: this.hp.clone(), q: this.hq.clone() }, to, cap, from);
     this.st = { s, t: 0, mv, done: () => { m.held = false; this.held = null; if (mv.castle && !this.st?.second) { const r = this.man(mv.castle.from)!; this.castle(r, mv, () => this.settle(o, mv, 1, m)); return; } this.settle(o, mv, 1, m); } }; for (const b of s.beats) (b as { fire?: () => void }).fire = () => fire(b.k); }
   /** 캐슬링의 두 번째 손: 룩을 집어 킹 옆에 세운다 */
@@ -120,13 +137,13 @@ export class Game {
   private after: (() => void) | null = null;
   // ---- 왕의 수
   private his(mv: Move) {
-    this.phase = 'his'; const m = this.man(mv.from)!, o = play(this.state, mv), from = at(mv.from), to = at(mv.to), cap = mv.cap !== undefined ? at(mv.cap) : null, v = cap ? this.man(mv.cap!)! : null, dir = (cap ?? to).clone().sub(from).setY(0).normalize(), type = m.type;
+    this.phase = 'his'; const m = this.man(mv.from)!, o = play(this.state, mv, gift), from = at(mv.from), to = at(mv.to), cap = mv.cap !== undefined ? at(mv.cap) : null, v = cap ? this.man(mv.cap!)! : null, dir = (cap ?? to).clone().sub(from).setY(0).normalize(), type = m.type;
     let near = false; const put = (q: Man) => (p: Pose1) => { if (!near && v && (v.type === K || v.type === Q)) { near = true; this.rig.closeUp(cap!, 0.45); } if (!q.held) this.hooks.sound.pick(q.type); q.held = true; q.m.position.copy(p.p); q.m.quaternion.copy(p.q).multiply(new THREE.Quaternion().setFromAxisAngle(UP, q.yaw)); };
     const jobs: Job[] = [{ type, from, to, cap, place: put(m), beat: (() => { const f = this.beat(-1, type, mv, dir, () => to); return f; })(), landed: () => { m.held = false; m.sq = mv.to; if (!mv.castle) this.settle(o, mv, -1, m); } }];
     if (mv.castle) { const r = this.man(mv.castle.from)!, a = at(mv.castle.from), b = at(mv.castle.to), f = this.beat(-1, R, { from: mv.castle.from, to: mv.castle.to }, b.clone().sub(a).normalize(), () => b); jobs.push({ type: R, from: a, to: b, cap: null, place: put(r), beat: f, landed: () => { r.held = false; r.sq = mv.castle!.to; this.settle(o, mv, -1, m); } }); }
     this.actor.play(jobs); }
   /** 바깥에서 빠르게 넘기려고 눌렀을 때, 또는 끝난 판을 새로 시작할 때 */
-  tap() { if (this.phase === 'over') { this.phase = 'storm'; this.reveal = 0.001; return; } if (this.phase === 'his' || this.phase === 'think' || this.phase === 'mystrike') this.boost = 2.1; }
+  tap() { if (this.phase === 'over') { this.phase = 'storm'; this.reveal = 0.001; return; } if (this.phase === 'his' || this.phase === 'think' || this.phase === 'mystrike' || this.phase === 'use') this.boost = 2.1; }
   /** real 은 실제 시간. 멈춤과 느림이 적용된 게임 시간을 돌려준다 */
   update(real: number, time: number, px: number): number {
     const dt = this.fx.time(real) * (this.phase === 'end' || this.phase === 'over' ? 1 : this.boost), S = this.hooks.sound; const H = this.held;
@@ -143,18 +160,19 @@ export class Game {
     // 손 대신 빛으로 알려 준다: 든 기물은 달빛을 받아 희어지고 남은 내 기물은 한 톤 가라앉는다
     const sel = this.held && this.phase === 'mine' ? 1 : 0, se = 1 - Math.exp(-real * 14); for (const m of this.men) if (m.side > 0) { const t = sel ? (m.held ? 1 : -1) : 0; m.lit += (t - m.lit) * se; const l = m.lit, u = (m.m.material as THREE.ShaderMaterial).uniforms.uTone.value as THREE.Vector3; if (l > 0) u.set(3.0 + 0.55 * l, 4.35 + 0.35 * l, 5); else u.set(3.0 + 0.9 * l, 4.35 + 1.15 * l, 5 + 1.0 * l); }
     // 제자리의 기물: 들썩임과 기울기
-    const j = this.fx.jolt; for (const m of this.men) { if (m.rise < 1) m.rise = Math.min(1, m.rise + dt / 0.35); const sc = m.rise < 1 ? 0.35 + 0.65 * smooth(m.rise) + 0.12 * Math.sin(m.rise * Math.PI) : 1; m.m.scale.set(1 / Math.sqrt(sc), sc, 1 / Math.sqrt(sc)); if (m.held) continue;
+    const j = this.fx.jolt; for (const m of this.men) { if (m.iced || m.frost > 0) { m.frost += (m.iced - m.frost) * (1 - Math.exp(-dt * (m.iced ? 4.5 : 12))); if (!m.iced && m.frost < 0.02) { m.frost = 0; if (m.rime) { m.m.remove(m.rime); (m.rime.material as THREE.Material).dispose(); m.rime = null; } } (m.m.material as THREE.ShaderMaterial).uniforms.uFrost.value = m.frost; m.rime?.scale.set(0.8 + 0.2 * m.frost, Math.max(0.01, m.frost), 0.8 + 0.2 * m.frost); } if (m.rise < 1) m.rise = Math.min(1, m.rise + dt / 0.35); const sc = m.rise < 1 ? 0.35 + 0.65 * smooth(m.rise) + 0.12 * Math.sin(m.rise * Math.PI) : 1; m.m.scale.set(1 / Math.sqrt(sc), sc, 1 / Math.sqrt(sc)); if (m.held) continue;
       if (m.home) { const c = m.home, p = at(m.sq), d = Math.hypot(c.p.x - p.x, c.p.z - p.z); c.step(p.clone().setY(BOARD_TOP + SQ * smooth((d - 0.006) / 0.02)), dt, CARRY.push * 0.4); c.pose(HEIGHT[m.type] * 0.8 * smooth((c.p.y - BOARD_TOP) / 0.02), m.m.position, m.m.quaternion); m.m.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(UP, m.yaw)); if (d < 0.0012 && c.p.y - BOARD_TOP < 0.0015) { m.home = null; m.v = 0.12; S.land(m.type, 0.35); } continue; } // 못 두는 곳에서 놓으면 날아서 제자리로
-      for (let left = Math.min(dt, 0.05); left > 1e-6; left -= 1 / 240) { const h = Math.min(left, 1 / 240); m.v -= 7.5 * h; m.y += m.v * h; if (m.y < 0) { m.y = 0; if (m.v < -0.14) { S.tick(Math.min(0.5, -m.v * 0.7)); m.v *= -0.28; } else m.v = 0; } m.vx += (-m.tx * 900 - m.vx * 15) * h; m.vz += (-m.tz * 900 - m.vz * 15) * h; m.tx += m.vx * h; m.tz += m.vz * h; }
+      for (let left = Math.min(dt, 0.05); left > 1e-6; left -= 1 / 240) { const h = Math.min(left, 1 / 240); m.v -= 7.5 * h; m.y += m.v * h; if (m.y < 0) { m.y = 0; if (m.v < -0.14) { S.tick(Math.min(0.5, -m.v * 0.7)); m.v *= -0.28; } else m.v = 0; } const wb = this.state.wild === m.sq ? 0.17 : 0; m.vx += (-(m.tx - wb * Math.sin(time * 3.1)) * 900 - m.vx * 15) * h; m.vz += (-(m.tz - wb * Math.sin(time * 2.3 + 1)) * 900 - m.vz * 15) * h; m.tx += m.vx * h; m.tz += m.vz * h; }
       const p = at(m.sq); m.m.position.set(p.x, p.y + m.y + j.y + p.z * j.rx - p.x * j.rz, p.z); m.m.quaternion.setFromEuler(new THREE.Euler(clampD(m.tx, 0.3) + j.rx, 0, clampD(m.tz, 0.3) + j.rz)).multiply(new THREE.Quaternion().setFromAxisAngle(UP, m.yaw)); }
     if (this.promo) { const p = this.promo; p.t += real; const c = this.rig.cam, f = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), r = new THREE.Vector3(1, 0, 0).applyQuaternion(c.quaternion), u = new THREE.Vector3(0, 1, 0).applyQuaternion(c.quaternion), w = Math.min(0.105, 0.205 * Math.tan((c.fov * Math.PI) / 360) * c.aspect), o = c.position.clone().addScaledVector(f, 0.46).addScaledVector(u, -0.05); p.men.forEach((m, i) => { const e = smooth((p.t - i * 0.05) / 0.3); m.position.copy(o).addScaledVector(r, (i - 1.5) * w).addScaledVector(u, -0.10 * (1 - e) + 0.004 * Math.sin(time * 2 + i)); m.scale.setScalar(Math.max(0.01, e) * Math.min(1, w / 0.075)); m.quaternion.copy(c.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.42, time * 0.7 + i + 0.6, 0))); }); }
     if (this.phase === 'think') { this.thinkT += dt; this.waited += real; const w = this.wait;
       if (!this.hold && ((w && this.thinkT > 0.30) || this.waited > 0.9)) { if (w) this.score = w.score; const p = this.mood.ponder({ score: this.score, gap: w?.gap ?? 0, threat: this.threat(-1), took: w ? 0 : this.waited }); if (p) this.actor.gesture(p.g); else if (this.actor.posing) this.actor.gesture(null); this.hold = p ? this.thinkT + p.sec : 0.42; }
-      if (w && this.hold && this.thinkT > this.hold) { this.score = w.score; this.wait = null; this.mood.act(); this.his(w.move); } }
+      if (w && this.hold && this.thinkT > this.hold) { this.score = w.score; this.wait = null; this.spent += w.ms; this.mood.act(); if (w.slot >= 0) { this.phase = 'his'; this.spells.perform(-1, w.slot, w.at, () => this.turn()); } else if (w.move) this.his(w.move); else this.settle(pass(this.state), null, -1, null); } }
+    this.spells.update(real, dt, time);
     if (this.phase === 'mine' && this.actor.idle) { const g = this.mood.idle(real, this.score, !!this.held); if (g !== undefined) this.actor.gesture(g); } this.actor.aura = this.mood.aura;
     if (this.phase === 'mine') this.actor.gaze = this.held ? this.hp : null;
     // 킹이 위협받는 동안: 심장, 어두운 달, 멎은 바람
-    const e = 1 - Math.exp(-real * 2.2), dg = this.danger && (this.phase === 'mine' || this.phase === 'choose') ? 1 : 0; if (dg) { this.beatT -= real; if (this.beatT <= 0) { this.beatT = 0.98; S.heart(1); this.pulse = 1; } } else this.beatT = Math.min(this.beatT, 0.3); this.pulse *= Math.exp(-real * 7);
+    const e = 1 - Math.exp(-real * 2.2), dg = this.danger && (this.phase === 'mine' || this.phase === 'choose' || this.phase === 'use') ? 1 : 0; if (dg) { this.beatT -= real; if (this.beatT <= 0) { this.beatT = 0.98; S.heart(1); this.pulse = 1; } } else this.beatT = Math.min(this.beatT, 0.3); this.pulse *= Math.exp(-real * 7);
     const lost = (this.phase === 'end' || this.phase === 'over') && !this.won; this.dim += ((dg ? 0.86 : lost ? 1.35 : 0) + (dg ? 0.30 * this.pulse : 0) - this.dim) * (dg && this.pulse > 0.3 ? Math.min(1, real * 20) : e); this.still += (Math.max(dg, lost ? 0.8 : 0) - this.still) * e;
     this.ending(real); this.inv = Math.max(0, this.inv - real); this.fx.update(dt, real, px); this.root.position.y = 0; return dt;
   }
@@ -163,8 +181,8 @@ export class Game {
   get tension() { let v = 0; for (const p of this.state.board) if (p && Math.abs(p) !== K) v += Math.sign(p) * [0, 1, 3, 3, 5, 9][Math.abs(p)]; return Math.min(1, Math.max(0, -v / 12) + (this.danger ? 0.5 : 0)); }
   private ending(real: number) {
     if (this.phase === 'end') { const a = this.endT; this.endT += real; const b = this.endT, x = (t: number) => a < t && b >= t; if (this.won) { this.actor.bow = b > 1.2 ? 1 : 0; if (x(0.75)) { if (this.hooks.flash()) this.inv = 0.55; this.hooks.sound.hush(0.5); } if (x(1.3)) { this.rig.go('seat', 0.6); this.hooks.sound.avalanche(); } if (b > 1.3) { this.ava = Math.min(1, (b - 1.3) / 5.2); this.fx.kick(0.0022 * Math.sin(Math.min(1, this.ava * 1.4) * Math.PI)); } this.stormy = 0.55 * smooth((b - 4.2) / 1.6) * (1 - smooth((b - 6.4) / 1.6)); if (b > 6.8) { this.phase = 'over'; this.ava = 0; } } else { if (x(0.8)) { this.hooks.sound.defeat(); this.rig.go('seat', 0.9); } if (x(1.0)) this.actor.gesture('clap'); if (x(1.1)) { this.candles(false); } this.stormy = 0.42 * smooth((b - 1.5) / 2); if (b > 2.6) this.phase = 'over'; } }
-    if (this.phase === 'over') this.stormy = Math.max(this.stormy, 0); if (this.reveal > 0) { const a = this.reveal; this.reveal += real; this.stormy = smooth(this.reveal / 0.9) * (1 - smooth((this.reveal - 1.3) / 1.4)); if (a < 1.1 && this.reveal >= 1.1) { this.ava = 0; this.actor.bow = 0; this.setup(initial()); this.candles(true); } if (this.reveal > 1.9) { this.reveal = 0; this.begin(); } } else if (this.phase !== 'end' && this.phase !== 'over') this.stormy *= Math.exp(-real * 2.5);
+    if (this.phase === 'over') this.stormy = Math.max(this.stormy, 0); if (this.reveal > 0) { const a = this.reveal; this.reveal += real; this.stormy = smooth(this.reveal / 0.9) * (1 - smooth((this.reveal - 1.3) / 1.4)); if (a < 1.1 && this.reveal >= 1.1) { this.ava = 0; this.actor.bow = 0; this.setup(fresh()); this.candles(true); } if (this.reveal > 1.9) { this.reveal = 0; this.begin(); } } else if (this.phase !== 'end' && this.phase !== 'over') this.stormy *= Math.exp(-real * 2.5);
   }
   /** 개발과 검사용: 화면 밖에서 수를 바로 둔다 */
-  poke(mv: Move) { if (this.phase !== 'mine') return false; const m = this.man(mv.from)!; this.grab(m, 0, 0); this.queued = mv; return true; }
+  poke(mv: Move) { if (this.phase !== 'mine') return false; this.spells.deselect(); const m = this.man(mv.from)!; this.grab(m, 0, 0); this.queued = mv; return true; }
 }

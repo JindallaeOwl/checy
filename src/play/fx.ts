@@ -5,7 +5,7 @@ import { BOARD_TOP, FRAME } from '../scene/table';
 import type { PieceModels } from '../scene/pieces';
 /** 타격의 물리: 시간 멈춤, 흔들림, 눈가루, 파편, 빛줄기 */
 export const pieceMat = (side: number, id: number) => solidMaterial(side > 0 ? { id, edge: 2, tone: [3.0, 4.35, 5], kind: 'PIECE', spec: 0.55 } : { id, edge: 2, tone: [0.25, 0.85, 1.7], kind: 'PIECE', spec: 0.75 });
-interface Body { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; r: number; rest: number; age: number; still: boolean; gone: number; whole: boolean }
+interface Body { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; r: number; rest: number; age: number; still: boolean; gone: number; whole: boolean; /** 처음 크기 */ k?: number }
 const NP = 900, R = (a = 1, b = -a) => b + (a - b) * Math.random();
 export class Fx {
   /** 게임 시간의 빠르기. 0 이면 멈춤 */ scale = 1; private stopT = 0; private slowT = 0; private slowK = 1;
@@ -36,6 +36,8 @@ export class Fx {
     for (const [i, s] of this.models.shards[type].entries()) { const m = new THREE.Mesh(s.geo, this.mats[side]); m.layers.enable(1); m.frustumCulled = false; const c = s.c.clone().applyQuaternion(q); m.position.copy(at).add(c); m.quaternion.copy(q); this.group.add(m); this.bodies.push({ m, v: push(c, i), w: new THREE.Vector3(R(spin), R(spin), R(spin)), r: s.r * 0.62, rest: 0, age: 0, still: false, gone: 0, whole: false }); }
     this.trim();
   }
+  /** 물건이 부서져 튄다 */
+  burst(geos: THREE.BufferGeometry[], mat: THREE.Material, at: THREE.Vector3, n: number, speed: number, up = 0.5, size = 1) { for (let i = 0; i < n; i++) { const m = new THREE.Mesh(geos[(Math.random() * geos.length) | 0], mat), a = Math.random() * 6.283, s = speed * (0.3 + 0.7 * Math.random()), k = size * (0.55 + 0.6 * Math.random()); m.layers.enable(1); m.frustumCulled = false; m.scale.setScalar(k); m.position.copy(at).add(new THREE.Vector3(R(0.012), R(0.008), R(0.012))); m.quaternion.setFromEuler(new THREE.Euler(R(3), R(3), R(3))); this.group.add(m); this.bodies.push({ m, v: new THREE.Vector3(Math.sin(a) * s, up * (0.3 + Math.random()), Math.cos(a) * s), w: new THREE.Vector3(R(16), R(16), R(16)), r: 0.0035 * k, rest: 0, age: 0, still: false, gone: 0, whole: false, k }); } this.trim(); }
   /** 기물이 통째로 넘어져 떨어진다 */
   topple(geo: THREE.BufferGeometry, side: number, at: THREE.Vector3, v: THREE.Vector3) { const m = new THREE.Mesh(geo, this.mats[side]); m.layers.enable(1); m.position.copy(at); this.group.add(m); this.bodies.push({ m, v, w: new THREE.Vector3(v.z * 14, R(2), -v.x * 14), r: 0.012, rest: 0, age: 0, still: false, gone: 0, whole: true }); }
   private trim() { const live = this.bodies.filter((b) => !b.gone); for (let i = 0; i < live.length - 46; i++) live[i].gone = 0.001; const on = live.filter((b) => b.still && b.m.position.y > BOARD_TOP - 0.005); for (let i = 0; i < on.length - 7; i++) on[i].gone = 0.001; }
@@ -56,7 +58,7 @@ export class Fx {
     for (let i = 0; i < NP; i++) { if (this.pl[i] <= 0) continue; const a = i * 3; this.pl[i] -= dt; if (this.pl[i] <= 0) { this.ps[i] = 0; continue; } const d = Math.exp(-dt * 3.2); this.pv[a] = this.pv[a] * d - 0.10 * dt; this.pv[a + 1] = this.pv[a + 1] * d - 1.5 * dt; this.pv[a + 2] *= d; for (let k = 0; k < 3; k++) this.pp[a + k] += this.pv[a + k] * dt; const fl = Math.max(Math.abs(this.pp[a]), Math.abs(this.pp[a + 2])) < FRAME ? BOARD_TOP + 0.001 : 0.001; if (this.pp[a + 1] < fl) { this.pp[a + 1] = fl; this.pv[a + 1] = 0; this.pv[a] *= 0.8; this.pv[a + 2] *= 0.8; } }
     this.pts.geometry.attributes.position.needsUpdate = this.pts.geometry.attributes.sz.needsUpdate = true; (this.pts.material as THREE.ShaderMaterial).uniforms.uPx.value = px;
     const q = new THREE.Quaternion(), ax = new THREE.Vector3(); for (const b of this.bodies) {
-      if (b.gone) { b.gone += dt; b.m.scale.setScalar(Math.max(0.001, 1 - b.gone * 2.5)); continue; } b.age += dt; if (b.still) continue; const p = b.m.position; b.v.y -= 6.2 * dt; p.addScaledVector(b.v, dt); const w = b.w.length(); if (w > 0.01) b.m.quaternion.premultiply(q.setFromAxisAngle(ax.copy(b.w).divideScalar(w), w * dt));
+      if (b.gone) { b.gone += dt; b.m.scale.setScalar(Math.max(0.001, 1 - b.gone * 2.5) * (b.k ?? 1)); continue; } b.age += dt; if (b.still) continue; const p = b.m.position; b.v.y -= 6.2 * dt; p.addScaledVector(b.v, dt); const w = b.w.length(); if (w > 0.01) b.m.quaternion.premultiply(q.setFromAxisAngle(ax.copy(b.w).divideScalar(w), w * dt));
       const on = Math.max(Math.abs(p.x), Math.abs(p.z)) < FRAME, tb = Math.abs(p.x) < 0.60 && p.z > -0.50 && p.z < 0.62, fl = (on ? BOARD_TOP : tb ? 0 : -9) + b.r;
       if (p.y < fl && p.y > fl - 0.05) { p.y = fl; const hit = -b.v.y; if (hit > 0.25) { this.onTick?.(Math.min(1, hit * 0.7)); if (hit > 0.6) this.snow(p, 3, 0.15, 0.3, 0.7); } b.v.y = hit > 0.14 ? hit * 0.34 : 0; const f = Math.exp(-dt * (hit > 0.14 ? 30 : 7)); b.v.x *= f; b.v.z *= f; b.w.multiplyScalar(hit > 0.14 ? 0.62 : Math.exp(-dt * 11)); if (b.v.lengthSq() < 0.0009 && b.w.lengthSq() < 0.4) { b.rest += dt; if (b.rest > 0.1) { b.still = true; this.trim(); } } else b.rest = 0; }
       if (p.y < -0.9) b.gone = 1; }

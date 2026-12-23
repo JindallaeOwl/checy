@@ -59,5 +59,28 @@ export class Sound {
   crystal() { const p = r(0.97, 1.03); [1046, 1568, 2093, 2794, 3520].forEach((f, i) => this.tone(f * p, f * p * 1.004, 0.026 / (1 + i * 0.3), 0.12, 0.9, i * 0.10, 0.9)); this.hiss('highpass', 6000, 9000, 1, 0.012, 0.35, 0.7, 0, 0.8); }
   /** 결정이 손아귀에서 부서진다 */
   ice() { this.hiss('highpass', 3600, 2200, 0.7, 0.15, 0.001, 0.09, 0, 0.6); for (let i = 0; i < 9; i++) this.clack(r(2200, 5200), 0.05 * (1 - i / 11), i * r(0.012, 0.035), 0.6); this.tone(210, 90, 0.10, 0.002, 0.10); }
+  /** 물건을 집어 든다. 재질마다 다르다 */
+  lift(kind: number) { const p = r(0.93, 1.07); if (kind === 2 || kind === 1) { this.hiss('bandpass', 900 * p, 500, 2, 0.12, 0.004, 0.10); this.clack(420 * p, 0.05); } else if (kind === 3 || kind === 8) this.hiss('highpass', 3200 * p, 5200, 0.8, 0.05, 0.02, 0.10); else if (kind === 4 || kind === 6) { this.clack(1900 * p, 0.05, 0, 0.5); this.clack(2600 * p, 0.03, 0.03, 0.5); } else if (kind === 9) this.tone(1480 * p, 1470, 0.02, 0.002, 0.3, 0, 0.5); else { this.clack(1250 * p, 0.05); this.hiss('bandpass', 2400 * p, 1300, 2, 0.06, 0.004, 0.08); } this.buzz(5); }
+  sand(sec: number) { this.hiss('highpass', 5200, 6400, 0.6, 0.040, 0.08, sec, 0, 0.3); for (let i = 0; i < 14; i++) this.hiss('bandpass', r(3500, 7000), 4000, 4, 0.02, 0.001, 0.02, i * sec / 14 + r(0, 0.03)); }
+  /** 모래시계를 내려찍으면 시간이 멎는다 */
+  freeze() { this.tone(132, 40, 0.65, 0.001, 0.26, 0, 0.4); this.clack(520, 0.20, 0, 0.5); this.hiss('lowpass', 2600, 240, 0.8, 0.34, 0.001, 0.12, 0, 0.5); for (const [f, g] of [[523, 0.05], [784, 0.045], [1047, 0.03], [1569, 0.018]]) this.tone(f * r(0.995, 1.005), f * 0.985, g, 0.35, 1.9, 0.02, 1); this.buzz([28, 40, 12]); }
+  /** 돌판이 깨진다 */
+  smash() { const p = r(0.94, 1.06); this.tone(148 * p, 27, 0.9, 0.001, 0.36, 0, 0.4); this.tone(1240 * p, 1180, 0.09, 0.001, 0.35, 0, 0.7); this.hiss('lowpass', 6200, 240, 0.8, 0.55, 0.001, 0.22, 0, 0.5); for (let i = 0; i < 16; i++) this.clack(r(700, 3000) * p, 0.07 * (1 - i / 20), 0.02 + Math.pow(Math.random(), 1.5) * 0.6, 0.45); this.buzz([55, 20, 30]); }
+  splinter() { for (let i = 0; i < 8; i++) this.hiss('bandpass', r(700, 2600), 500, 5, 0.16, 0.001, r(0.02, 0.05), i * r(0.008, 0.03), 0.4); this.clack(480, 0.08, 0, 0.4); }
+  scrape() { this.hiss('bandpass', 3000 * r(0.9, 1.1), 5200, 1.6, 0.26, 0.015, 0.085, 0, 0.2); for (let i = 0; i < 6; i++) this.hiss('highpass', 5200, 4000, 2, 0.10, 0.001, 0.012, i * 0.015); }
+  ignite() { this.hiss('bandpass', 700, 3600, 0.9, 0.34, 0.02, 0.26, 0, 0.3); this.hiss('lowpass', 420, 180, 0.8, 0.20, 0.03, 0.30); for (let i = 0; i < 9; i++) this.hiss('highpass', r(3000, 6000), 3000, 3, 0.05, 0.001, 0.012, 0.15 + i * r(0.05, 0.11)); this.buzz(14); }
+  squeeze() { for (let i = 0; i < 7; i++) this.hiss('bandpass', r(1500, 3400), 1200, 7, 0.10, 0.001, 0.018, i * r(0.014, 0.024), 0.4); this.tone(420, 610, 0.03, 0.03, 0.14, 0, 0.5, 'triangle'); this.buzz([6, 20, 6, 20, 6]); }
+  frost() { for (let i = 0; i < 16; i++) this.clack(r(2400, 6200), 0.026 * (1 - i / 20), i * r(0.02, 0.05), 0.8); this.hiss('highpass', 7000, 4200, 0.8, 0.05, 0.12, 0.7, 0, 0.8); }
+  thaw() { for (let i = 0; i < 9; i++) this.clack(r(1700, 4300), 0.045 * (1 - i / 11), i * r(0.01, 0.03), 0.6); this.hiss('highpass', 3800, 2400, 0.8, 0.08, 0.001, 0.10, 0, 0.5); }
+  stitch(i: number) { const p = 1 + i * 0.12; this.hiss('bandpass', 1700 * p, 3300 * p, 3, 0.15, 0.03, 0.09, 0, 0.3); this.clack(1500 * p, 0.05, 0.01, 0.4); this.tone(190 * p, 240 * p, 0.06, 0.01, 0.10); this.buzz(8); }
+  cork() { this.tone(300 * r(0.95, 1.05), 760, 0.22, 0.003, 0.06, 0, 0.4); this.hiss('bandpass', 1300, 700, 2, 0.12, 0.001, 0.04); }
+  gulp() { const p = r(0.92, 1.08); this.tone(210 * p, 105, 0.24, 0.02, 0.10); this.tone(330 * p, 170, 0.10, 0.02, 0.07, 0.05); this.hiss('lowpass', 700, 300, 2, 0.12, 0.02, 0.10); this.buzz(10); }
+  woozy() { for (const [f, d] of [[110, 0], [138.6, 0.05], [164.8, 0.1], [207.6, 0.18]]) this.tone(f, f * r(0.90, 1.12), 0.07, 0.25, 1.5, d, 0.9, 'triangle'); }
+  glass() { const p = r(0.95, 1.05); this.hiss('highpass', 4200, 2600, 0.7, 0.36, 0.001, 0.10, 0, 0.6); for (let i = 0; i < 18; i++) this.tone(r(2200, 7600) * p, r(2200, 7000), 0.032 * (1 - i / 24), 0.001, r(0.05, 0.22), Math.pow(Math.random(), 1.5) * 0.45, 0.7); this.tone(260 * p, 90, 0.18, 0.001, 0.09); this.buzz([22, 18, 12]); }
+  glint() { for (const [i, f] of [1320, 1980, 2640, 3960].entries()) this.tone(f * r(0.99, 1.01), f, 0.028, 0.10, 0.7, i * 0.05, 1); }
+  hairline() { for (let i = 0; i < 6; i++) this.clack(r(3000, 6500), 0.08, i * r(0.006, 0.022), 0.6); this.buzz(9); }
+  caw() { for (let k = 0; k < 2; k++) { const f = r(520, 600); for (const m of [1, 1.52, 2.1]) this.tone(f * m, f * m * 0.72, 0.055 / m, 0.02, 0.17, k * 0.27, 0.8, 'sawtooth'); this.hiss('bandpass', 1500, 950, 2.5, 0.16, 0.015, 0.17, k * 0.27, 0.7); } }
+  flap() { this.hiss('bandpass', 480 * r(0.85, 1.15), 190, 0.9, 0.16, 0.03, 0.075, 0, 0.2); this.hiss('highpass', 2600, 1500, 0.6, 0.02, 0.02, 0.05); }
+  bell() { const p = r(0.995, 1.005); for (const [f, g, d] of [[1318, 0.16, 1.9], [2637, 0.09, 1.2], [3560, 0.07, 0.8], [5274, 0.03, 0.4], [659, 0.04, 1.4]]) this.tone(f * p, f * p * 0.999, g, 0.001, d, 0, 0.7); this.clack(900, 0.08); this.buzz(16); }
   defeat() { this.tone(98, 41, 0.4, 0.02, 2.4, 0, 0.7, 'triangle'); this.tone(103.8, 43, 0.3, 0.02, 2.6, 0.02, 0.7, 'triangle'); this.hiss('bandpass', 1800, 160, 0.8, 0.25, 0.1, 1.8, 0.1, 0.8); }
 }

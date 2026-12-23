@@ -9,7 +9,7 @@ precision highp float; precision highp sampler2D;
 uniform sampler2D tA,tB,tD,tBN,tNoise;
 uniform vec2 uSize; uniform vec2 uNF; uniform vec3 uPal[6];
 uniform mat3 uH0,uH1; uniform vec3 uAx0,uAx1; uniform mat3 uRay;
-uniform float uTime,uStorm,uInvert,uDim; uniform vec4 uGlow[4]; uniform vec2 uGlowD[4];
+uniform float uTime,uStorm,uInvert,uDim; uniform vec4 uGlow[5]; uniform vec2 uGlowD[5]; uniform float uWoozy;
 out vec4 o;
 float lin(ivec2 p){ p=clamp(p,ivec2(0),ivec2(uSize)-1); float z=texelFetch(tD,p,0).r*2.-1.; return 2.*uNF.x*uNF.y/(uNF.y+uNF.x-z*(uNF.y-uNF.x)); }
 vec4 A(ivec2 p){ return texelFetch(tA,clamp(p,ivec2(0),ivec2(uSize)-1),0); }
@@ -21,7 +21,7 @@ float blue(vec2 fc,vec3 dir){
   return (texelFetch(tBN,i,0).r*255.+.5)/256.;
 }
 void main(){
-  ivec2 p=ivec2(gl_FragCoord.xy); vec4 a=A(p);
+  ivec2 p=ivec2(gl_FragCoord.xy); if(uWoozy>0.){ vec2 q=gl_FragCoord.xy/uSize.y; vec2 w=vec2(sin(q.y*13.+uTime*3.1)+.6*sin(q.y*29.-uTime*2.3),.8*sin(q.x*17.+uTime*2.6)); p=clamp(ivec2(gl_FragCoord.xy+w*uWoozy*uSize.y*.016),ivec2(0),ivec2(uSize)-1); } vec4 a=A(p); // 술기운
   float v=a.r*6., grain=a.g*3.; int id=int(a.b*255.+.5), edge=int(a.a*3.+.5);
   float d=lin(p);
   vec3 dir=normalize(uRay*vec3(gl_FragCoord.xy,1.));
@@ -51,7 +51,7 @@ void main(){
     else if(farV>3.4){ v = 1.; grain=0.; }
   }
   // ---- 불꽃 둘레의 빛무리
-  for(int k=0;k<4;k++){
+  for(int k=0;k<5;k++){
     if(uGlow[k].w<=0.) continue; vec2 r=(gl_FragCoord.xy-uGlow[k].xy)/uGlow[k].z; float g=exp(-dot(r,r)*3.)+.45*exp(-length(r)*2.6);
     float behind=smoothstep(-.05,.25,d-uGlowD[k].x);
     v+=uGlow[k].w*g*(.35+.65*behind)*(1.-smoothstep(3.6,4.6,v));
@@ -105,8 +105,8 @@ export class Pipeline {
         uSize: { value: new THREE.Vector2() }, uNF: { value: new THREE.Vector2() }, uPal: { value: chunk3(paletteRGB()) },
         uH0: { value: new THREE.Matrix3() }, uH1: { value: new THREE.Matrix3() }, uRay: { value: new THREE.Matrix3() },
         uAx0: { value: new THREE.Vector3() }, uAx1: { value: new THREE.Vector3() },
-        uTime: shared.uTime, uStorm: { value: 0 }, uInvert: { value: 0 }, uDim: { value: 0 },
-        uGlow: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uGlowD: { value: [0, 1, 2, 3].map(() => new THREE.Vector2()) },
+        uTime: shared.uTime, uStorm: { value: 0 }, uInvert: { value: 0 }, uDim: { value: 0 }, uWoozy: { value: 0 },
+        uGlow: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uGlowD: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector2()) },
       },
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post);
@@ -136,6 +136,12 @@ export class Pipeline {
     u.tA.value = this.rt.textures[0]; u.tB.value = this.rt.textures[1]; u.tD.value = depth; u.uSize.value.set(res.w, res.h);
   }
 
+  private mir: THREE.WebGLRenderTarget | null = null; private mcam = new THREE.PerspectiveCamera(30, 0.82, 0.12, 400);
+  /** 거울 속 장면을 작게 그려 둔다. 결과는 외곽선 없는 명암 */
+  mirror(scene: THREE.Scene, eye: THREE.Vector3, at: THREE.Vector3, fov: number) {
+    const m = (this.mir ??= new THREE.WebGLRenderTarget(180, 220, { count: 2, depthTexture: new THREE.DepthTexture(180, 220, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.UnsignedByteType })), c = this.mcam, r = this.renderer;
+    c.fov = fov; c.position.copy(eye); c.lookAt(at); c.updateProjectionMatrix(); c.updateMatrixWorld(); r.setRenderTarget(m); r.clear(true, true, false); r.render(scene, c); r.setRenderTarget(null); return m.textures[0];
+  }
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
     const r = this.renderer, u = this.post.uniforms;
     // 그림자 두 장: 탁자(달빛)와 왕(주광)
