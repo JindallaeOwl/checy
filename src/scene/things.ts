@@ -6,14 +6,14 @@ import { GOUT, shared } from '../render/shared';
 import { solidMaterial } from '../render/solid';
 /** 탁자 위의 물건들. 원점은 놓였을 때의 바닥, 눕는 물건은 +x 로 길다. 저마다 한 덩어리로 빚는다. */
 const { sin, cos, abs, hypot, max, min, PI, atan2, round, exp } = Math;
-type P3 = [number, number, number];
-const ell = (x: number, y: number, z: number, a: number, b: number, c: number) => { const k0 = hypot(x / a, y / b, z / c), k1 = hypot(x / (a * a), y / (b * b), z / (c * c)); return k1 < 1e-9 ? -min(a, b, c) : (k0 * (k0 - 1)) / k1; };
-const cap = (x: number, y: number, z: number, a: P3, b: P3, ra: number, rb = ra) => { const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], px = x - a[0], py = y - a[1], pz = z - a[2], t = max(0, min(1, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz))); return hypot(px - bx * t, py - by * t, pz - bz * t) - ra - (rb - ra) * t; };
-const ss = (a: number, b: number, x: number) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const rough = (x: number, y: number, z: number, f: number, k: number) => (vnoise(x * f + y * f * 0.6, z * f + y * f * 0.8, 21) - 0.5) * k;
-const rnd = (n: number) => { const x = sin(n * 127.1 + 3.7) * 43758.5; return x - Math.floor(x); };
+export type P3 = [number, number, number];
+export const ell = (x: number, y: number, z: number, a: number, b: number, c: number) => { const k0 = hypot(x / a, y / b, z / c), k1 = hypot(x / (a * a), y / (b * b), z / (c * c)); return k1 < 1e-9 ? -min(a, b, c) : (k0 * (k0 - 1)) / k1; };
+export const cap = (x: number, y: number, z: number, a: P3, b: P3, ra: number, rb = ra) => { const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], px = x - a[0], py = y - a[1], pz = z - a[2], t = max(0, min(1, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz))); return hypot(px - bx * t, py - by * t, pz - bz * t) - ra - (rb - ra) * t; };
+export const ss = (a: number, b: number, x: number) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const rough = (x: number, y: number, z: number, f: number, k: number) => (vnoise(x * f + y * f * 0.6, z * f + y * f * 0.8, 21) - 0.5) * k;
+export const rnd = (n: number) => { const x = sin(n * 127.1 + 3.7) * 43758.5; return x - Math.floor(x); };
 /** 무작위 평면으로 깎은 덩어리 */
-const cut = (seed: number, n: number, r: number, sx = 1, sy = 1, sz = 1): SDF => { const N = Array.from({ length: n }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / n, a = i * 2.39996 + rnd(seed + i) * 0.9, q = Math.sqrt(1 - y * y), v: P3 = [cos(a) * q, y + (rnd(seed + i * 3) - 0.5) * 0.3, sin(a) * q], l = hypot(...v); return [v[0] / l, v[1] / l, v[2] / l, r * (0.72 + 0.5 * rnd(seed + i * 7))]; }); return (x, y, z) => { let d = -1; for (const p of N) d = max(d, (x / sx) * p[0] + (y / sy) * p[1] + (z / sz) * p[2] - p[3]); return d * min(sx, sy, sz); }; };
+export const cut = (seed: number, n: number, r: number, sx = 1, sy = 1, sz = 1): SDF => { const N = Array.from({ length: n }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / n, a = i * 2.39996 + rnd(seed + i) * 0.9, q = Math.sqrt(1 - y * y), v: P3 = [cos(a) * q, y + (rnd(seed + i * 3) - 0.5) * 0.3, sin(a) * q], l = hypot(...v); return [v[0] / l, v[1] / l, v[2] / l, r * (0.72 + 0.5 * rnd(seed + i * 7))]; }); return (x, y, z) => { let d = -1; for (const p of N) d = max(d, (x / sx) * p[0] + (y / sy) * p[1] + (z / sz) * p[2] - p[3]); return d * min(sx, sy, sz); }; };
 
 // ---- 모래시계: 깎은 기둥 셋이 두 판을 잇고 그 안에 유리가 갇혀 있다
 const HOUR = 1.25, HG = 0.080, plate = lathe([[0, 0], [0.0205, 0], [0.0225, 0.0016], [0.0225, 0.0042], [0.0200, 0.0054], [0.0204, 0.0070], [0.0160, 0.0086], [0, 0.0086]]);

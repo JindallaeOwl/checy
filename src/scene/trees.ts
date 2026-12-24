@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rng, fbm } from '../render/noise';
-import { GOUT, shared } from '../render/shared';
+import { GOUT, NEARER, shared } from '../render/shared';
 import { terrain } from './terrain';
 const TW = 64, TH = 128, NV = 8;
 /** 침엽수 실루엣 8종을 가지 하나하나 그어서 만든다. R=모양, G=달빛 받은 가지, B=눈 얹힌 가지 */
@@ -57,7 +57,7 @@ export function makeTrees() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('tone', new THREE.Float32BufferAttribute(S, 1)); g.setIndex(I);
   const m = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...shared, tTree: { value: atlas() } },
-    vertexShader: 'in float tone; out vec2 vU; out float vT; void main(){ vU=uv; vT=tone; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
+    vertexShader: NEARER + 'in float tone; out vec2 vU; out float vT; void main(){ vU=uv; vT=tone; gl_Position=projectionMatrix*viewMatrix*vec4(nearer(position),1.); }',
     fragmentShader: GOUT + `in vec2 vU; in float vT; uniform sampler2D tTree;
       void main(){ vec4 t=texture(tTree,vU); if(t.r<.46) discard; emit(1.04+.16*vT+t.g*1.6*step(.5,t.g)+(t.b>.6?2.6:0.),1.,21.,0.,vec3(0.)); }`,
   });

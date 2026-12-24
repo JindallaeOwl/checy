@@ -65,6 +65,7 @@ export class Dev {
     this.head('기물'); const who = () => (this.side < 0 ? '왕' : '나'), prey = () => (this.prey ? PREY.find((p) => p[0] === this.prey)![1] + ' 잡기' : '옮기기'); this.row(MEN.map(([p, t]) => [t, () => { const side = this.side, on = this.prey; this.run(`${who()}: ${t}, ${prey()}`, () => this.move(duel(side, p, on))); }]));
     this.row([['캐슬링', () => { const side = this.side; this.run(`${who()}: 캐슬링`, () => this.move(special(side, 'castle'))); }], ['승격', () => { const side = this.side; this.run(`${who()}: 승격`, () => this.move(special(side, 'promo'))); }]]);
     this.head('물건'); this.row(ITEMS.map((t, i) => [t, () => { const side = this.side; this.run(`${who()}: ${t}`, () => { const u = using(side, i + 1); this.game.lab(u.s); this.game.demoUse(u.to); }); }]));
+    this.head('산길'); this.row(([['loot', '보상'], ['road', '산이 솟음'], ['forge', '모루'], ['altar', '돌그릇'], ['fire', '모닥불'], ['stranger', '등불'], ['duel', '대국 앞'], ['elite', '강적 앞'], ['summit', '정상 앞']] as const).map(([k, t]) => [t, () => this.run('산길: ' + t, () => this.game.labClimb(k))]));
     this.head('연출'); this.row([['킹이 위협받음', () => this.run('킹이 위협받음', () => this.game.lab(threat()))], ['보드 무너짐', () => this.run('보드 무너짐', () => this.move(fall()))], ['이겼을 때', () => this.run('이겼을 때', () => this.move(duel(1, R, K)))], ['졌을 때', () => this.run('졌을 때', () => this.move(duel(-1, R, K)))]]);
   }
   private pause() { this.paused = !this.paused; this.mark(); }

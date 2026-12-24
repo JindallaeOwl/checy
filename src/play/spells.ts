@@ -33,10 +33,12 @@ export class Spells {
   }
   /** 쓰던 물건까지 치운다. 이어서 setup 을 부른다 */
   cut() { const c = this.crow.stop(); if (c) this.kill(c); if (this.using) this.kill(this.using); this.using = this.burning = null; } private using: Thing | null = null;
+  /** 판이 끝났다. 양쪽 물건이 눈 속으로 사그라든다 */
+  leave() { this.deselect(); for (const l of this.lists) for (const t of l.splice(0)) this.vanish(t); this.turnOver(); this.unghost(); }
   /** 구멍과 얼음을 국면에 맞춘다 */
   sync(s: State, now = false) {
     for (let q = 0; q < 64; q++) { const on = s.hole[q] > s.ply, p = this.pits.get(q); if (on && !p) this.dig(q, now); else if (!on && p) { this.pits.delete(q); this.G.root.remove(p.g); if (!now) { this.G.fx.snow(at(q), 22, 0.22, 0.25); this.S.land(1, 0.6); } } }
-    for (const m of this.G.men) { const on = s.ice[m.sq] > s.ply ? 1 : 0; if (m.iced !== on) { m.iced = on; if (now) m.frost = on; else if (!on) { this.S.thaw(); this.G.fx.burst(this.M.chips, this.debris.ice, at(m.sq).setY(at(m.sq).y + 0.015), 7, 0.35, 0.35, 0.8); this.G.fx.snow(at(m.sq), 16, 0.25, 0.25); } if (on && !m.rime) { m.rime = new THREE.Mesh(this.M.rime, frostMat()); m.rime.layers.enable(1); m.rime.frustumCulled = false; m.m.add(m.rime); } } }
+    for (const m of this.G.men) { (m.m.material as THREE.ShaderMaterial).uniforms.uMark.value = s.mark[m.sq] ? m.side : 0; const on = s.ice[m.sq] > s.ply ? 1 : 0; if (m.iced !== on) { m.iced = on; if (now) m.frost = on; else if (!on) { this.S.thaw(); this.G.fx.burst(this.M.chips, this.debris.ice, at(m.sq).setY(at(m.sq).y + 0.015), 7, 0.35, 0.35, 0.8); this.G.fx.snow(at(m.sq), 16, 0.25, 0.25); } if (on && !m.rime) { m.rime = new THREE.Mesh(this.M.rime, frostMat()); m.rime.layers.enable(1); m.rime.frustumCulled = false; m.m.add(m.rime); } } }
     this.G.light();
   }
   isPit(q: number) { return this.pits.has(q); }

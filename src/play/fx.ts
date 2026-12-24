@@ -13,7 +13,7 @@ export class Fx {
   /** 게임 시간의 빠르기. 0 이면 멈춤 */ scale = 1; private stopT = 0; private slowT = 0; private slowK = 1;
   /** 카메라 흔들림(m, rad) */ readonly shake = new THREE.Vector3(); shakeOn = true; private amp = 0; private st = 0;
   /** 보드의 눌림 */ readonly jolt = { y: 0, rx: 0, rz: 0, vy: 0, vx: 0, vz: 0 };
-  readonly group = new THREE.Group(); private bodies: Body[] = []; private mats: Record<string, THREE.Material>;
+  /** 산비탈처럼 바닥이 고르지 않을 때의 높이 */ floor: ((x: number, z: number) => number) | null = null; readonly group = new THREE.Group(); private bodies: Body[] = []; private mats: Record<string, THREE.Material>;
   private pp = new Float32Array(NP * 3); private pv = new Float32Array(NP * 3); private pl = new Float32Array(NP); private ps = new Float32Array(NP); private pi = 0; private pts: THREE.Points; dust = 1;
   private streaks: { m: THREE.Mesh; t: number; life: number }[] = []; onTick?: (strength: number) => void;
   constructor(private models: PieceModels) {
@@ -58,11 +58,11 @@ export class Fx {
     this.st += real; const s = this.shakeOn ? this.amp : 0; this.shake.set(Math.sin(this.st * 71) * s, Math.sin(this.st * 83 + 1) * s, Math.sin(this.st * 59 + 2) * s * 0.7); this.amp *= Math.exp(-real * 9);
     for (let left = Math.min(dt, 0.05); left > 1e-6; left -= 1 / 240) { const h = Math.min(left, 1 / 240), j = this.jolt; j.vy += (-j.y * 2600 - j.vy * 34) * h; j.vx += (-j.rx * 2200 - j.vx * 30) * h; j.vz += (-j.rz * 2200 - j.vz * 30) * h; j.y += j.vy * h; j.rx += j.vx * h; j.rz += j.vz * h; }
     calm(this.jolt, 'y', 'vy', 2e-5); calm(this.jolt, 'rx', 'vx', 5e-5); calm(this.jolt, 'rz', 'vz', 5e-5);
-    for (let i = 0; i < NP; i++) { if (this.pl[i] <= 0) continue; const a = i * 3; this.pl[i] -= dt; if (this.pl[i] <= 0) { this.ps[i] = 0; continue; } const d = Math.exp(-dt * 3.2); this.pv[a] = this.pv[a] * d - 0.10 * dt; this.pv[a + 1] = this.pv[a + 1] * d - 1.5 * dt; this.pv[a + 2] *= d; for (let k = 0; k < 3; k++) this.pp[a + k] += this.pv[a + k] * dt; const fl = Math.max(Math.abs(this.pp[a]), Math.abs(this.pp[a + 2])) < FRAME ? BOARD_TOP + 0.001 : 0.001; if (this.pp[a + 1] < fl) { this.pp[a + 1] = fl; this.pv[a + 1] = 0; this.pv[a] *= 0.8; this.pv[a + 2] *= 0.8; } }
+    for (let i = 0; i < NP; i++) { if (this.pl[i] <= 0) continue; const a = i * 3; this.pl[i] -= dt; if (this.pl[i] <= 0) { this.ps[i] = 0; continue; } const d = Math.exp(-dt * 3.2); this.pv[a] = this.pv[a] * d - 0.10 * dt; this.pv[a + 1] = this.pv[a + 1] * d - 1.5 * dt; this.pv[a + 2] *= d; for (let k = 0; k < 3; k++) this.pp[a + k] += this.pv[a + k] * dt; const fl = Math.max(Math.abs(this.pp[a]), Math.abs(this.pp[a + 2])) < FRAME ? (this.floor ? this.floor(this.pp[a], this.pp[a + 2]) : BOARD_TOP) + 0.001 : 0.001; if (this.pp[a + 1] < fl) { this.pp[a + 1] = fl; this.pv[a + 1] = 0; this.pv[a] *= 0.8; this.pv[a + 2] *= 0.8; } }
     this.pts.geometry.attributes.position.needsUpdate = this.pts.geometry.attributes.sz.needsUpdate = true; (this.pts.material as THREE.ShaderMaterial).uniforms.uPx.value = px;
     const q = new THREE.Quaternion(), ax = new THREE.Vector3(); for (const b of this.bodies) {
       if (b.gone) { b.gone += dt; b.m.scale.setScalar(Math.max(0.001, 1 - b.gone * 2.5) * (b.k ?? 1)); continue; } b.age += dt; if (b.still) continue; const p = b.m.position; b.v.y -= 6.2 * dt; p.addScaledVector(b.v, dt); const w = b.w.length(); if (w > 0.01) b.m.quaternion.premultiply(q.setFromAxisAngle(ax.copy(b.w).divideScalar(w), w * dt));
-      const on = Math.max(Math.abs(p.x), Math.abs(p.z)) < FRAME, tb = Math.abs(p.x) < 0.60 && p.z > -0.50 && p.z < 0.62, fl = (on ? BOARD_TOP : tb ? 0 : -9) + b.r;
+      const on = Math.max(Math.abs(p.x), Math.abs(p.z)) < FRAME, tb = Math.abs(p.x) < 0.60 && p.z > -0.50 && p.z < 0.62, fl = (on ? (this.floor ? this.floor(p.x, p.z) : BOARD_TOP) : tb ? 0 : -9) + b.r;
       if (p.y < fl && p.y > fl - 0.05) { p.y = fl; const hit = -b.v.y; if (hit > 0.25) { this.onTick?.(Math.min(1, hit * 0.7)); if (hit > 0.6) this.snow(p, 3, 0.15, 0.3, 0.7); } b.v.y = hit > 0.14 ? hit * 0.34 : 0; const f = Math.exp(-dt * (hit > 0.14 ? 30 : 7)); b.v.x *= f; b.v.z *= f; b.w.multiplyScalar(hit > 0.14 ? 0.62 : Math.exp(-dt * 11)); if (b.v.lengthSq() < 0.0009 && b.w.lengthSq() < 0.4) { b.rest += dt; if (b.rest > 0.1) { b.still = true; this.trim(); } } else b.rest = 0; }
       if (p.y < -0.9) b.gone = 1; }
     this.bodies = this.bodies.filter((b) => { if (b.gone > 0.4) { this.group.remove(b.m); return false; } return true; });

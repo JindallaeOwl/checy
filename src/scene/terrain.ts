@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fbm, ridged, vnoise } from '../render/noise';
-import { GOUT, shared } from '../render/shared';
+import { GOUT, NEARER, shared } from '../render/shared';
 const D = Math.PI / 180;
 const ss = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const GROUND = -0.74;
@@ -52,7 +52,7 @@ export function makeTerrain() {
   const pa = new THREE.BufferAttribute(pos, 3), na = new THREE.BufferAttribute(nor, 3), ra = new THREE.BufferAttribute(rock, 1), group = new THREE.Group(), parts: { mesh: THREE.Mesh; hull: THREE.Vector3[] }[] = [];
   const m = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, uniforms: { ...shared }, side: THREE.DoubleSide,
-    vertexShader: 'in float rock; out vec3 vP,vN; out float vR; void main(){ vP=position; vN=normal; vR=rock; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
+    vertexShader: NEARER + 'in float rock; out vec3 vP,vN; out float vR; void main(){ vP=position; vN=normal; vR=rock; gl_Position=projectionMatrix*viewMatrix*vec4(nearer(position),1.); }',
     fragmentShader: GOUT + /* glsl */ `
       in vec3 vP,vN; in float vR; uniform float uAva;
       void main(){

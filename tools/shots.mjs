@@ -11,7 +11,7 @@ await Promise.all(Object.entries(views).map(async ([v, [w, h, d]]) => {
   if (only.length && !only.some((o) => o.startsWith(v))) return;
   const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: d });
   p.on('console', (m) => m.type() === 'error' || (m.type() === 'warning' && !m.text().includes('GPU stall')) ? (console.log(v, m.text().slice(0, 1500)), m.text().includes('500') && process.exit(1)) : 0); p.on('pageerror', (e) => { console.log(v, 'ERR', e.message); process.exit(1); });
-  const t0 = Date.now(); await p.goto('http://localhost:5199/'); await p.waitForFunction(() => window.__stage, null, { timeout: 25000 });
+  const t0 = Date.now(); await p.goto('http://localhost:5199/?classic'); await p.waitForFunction(() => window.__stage, null, { timeout: 25000 });
   console.log(v, 'boot ms', Date.now() - t0, await p.evaluate(() => JSON.stringify([window.__stage.pipe.res, window.__stage.rig.poses.seat.pos, window.__stage.rig.poses.seat.fov])));
   for (const [n, s] of Object.entries(scenes)) {
     if (only.length && !only.includes(v) && !only.includes(v + '-' + n)) continue;

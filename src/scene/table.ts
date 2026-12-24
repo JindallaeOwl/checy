@@ -56,6 +56,8 @@ export function makeTable() {
   return root;
 }
 
+/** 칸 하나: 어느 묶음의 몇 번째인지와 제자리 */
+export interface Tile { im: THREE.InstancedMesh; k: number; m: THREE.Matrix4 }
 export function makeBoard() {
   const root = new THREE.Group(), R = rng(31), IN = SQ * 4;
   // ---- 틀: 안팎으로 턱을 준 한 덩어리 돌
@@ -85,17 +87,17 @@ export function makeBoard() {
   const mats = [solidMaterial({ id: ID.square, edge: 0, tone: [0.6, 0.98, 1.25], kind: 'STONE', spec: 0.55 }), solidMaterial({ id: ID.square, edge: 0, tone: [1.6, 2.9, 3.7], kind: 'STONE', spec: 0.3 })];
   const slots: { f: number; r: number }[][] = Array.from({ length: V * 2 }, () => []);
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) slots[((R() * V) | 0) + ((f + r) % 2 ? V : 0)].push({ f, r });
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), tiles: Tile[] = [];
   slots.forEach((l, i) => {
     if (!l.length) return;
     const geo = geos[i % V].clone(), im = new THREE.InstancedMesh(geo, mats[i < V ? 0 : 1], l.length), it = new Float32Array(l.length * 2);
     l.forEach((s, k) => {
       const p = squarePos(s.f, s.r); p.y += (R() - 0.5) * 0.0014; E.set((R() - 0.5) * 0.018, ((R() * 4) | 0) * (Math.PI / 2), (R() - 0.5) * 0.018);
-      im.setMatrixAt(k, M.compose(p, Q.setFromEuler(E), new THREE.Vector3(1, 1, 1))); it.set([(R() - 0.5) * 0.26, s.f + s.r * 8 + R()], k * 2);
+      im.setMatrixAt(k, M.compose(p, Q.setFromEuler(E), new THREE.Vector3(1, 1, 1))); tiles[s.f + s.r * 8] = { im, k, m: M.clone() }; it.set([(R() - 0.5) * 0.26, s.f + s.r * 8 + R()], k * 2);
     });
     geo.setAttribute('iTone', new THREE.InstancedBufferAttribute(it, 2)); im.layers.enable(1); im.frustumCulled = false; root.add(im);
   });
-  return root;
+  root.userData.tiles = tiles; return root;
 }
 
 /** 탁자에 얼어붙은 눈더미 */

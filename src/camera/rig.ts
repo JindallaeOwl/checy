@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-export type PoseName = 'seat' | 'board' | 'foe' | 'close';
+export type PoseName = 'seat' | 'board' | 'foe' | 'close' | 'road';
 interface Pose { pos: THREE.Vector3; pitch: number; yaw: number; fov: number }
 const D = Math.PI / 180;
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -29,8 +29,10 @@ export function solvePoses(aspect: number, half: number, top: number): Record<Ex
   const lp = (portrait ? -56 : -50) * D;
   ty = Math.tan((fovB * D) / 2); tx = ty * aspect;
   const lean = solve((d) => ({ pos: new THREE.Vector3(0, top - Math.sin(lp) * d, Math.cos(lp) * d + (portrait ? 0.015 : -0.035)), pitch: lp }), 0.5, 2.6, 0.95, portrait ? -0.84 : -0.975, 0.86);
+  // 산길을 볼 때: 능선이 앞으로 서 있고 그 너머로 왕이 내려다본다. 세로 화면에선 아래에 군대가 설 자리를 남긴다
+  ty = Math.tan((fov * D) / 2); tx = ty * aspect; const up = (portrait ? 31 : 25) * D, rp = (portrait ? -17 : -13.5) * D, road = solve((d) => ({ pos: new THREE.Vector3(portrait ? 0 : 0.10, top + 0.02 + Math.sin(up) * d, Math.cos(up) * d + 0.03), pitch: rp }), 0.6, 2.6, 0.94, portrait ? -0.70 : -0.86, 1);
   return {
-    seat: { ...seat, yaw: 0, fov }, board: { ...lean, yaw: 0, fov: fovB },
+    road: { ...road, yaw: 0, fov }, seat: { ...seat, yaw: 0, fov }, board: { ...lean, yaw: 0, fov: fovB },
     foe: { pos: seat.pos.clone().add(new THREE.Vector3(0, -0.03, -0.1)), pitch: seatPitch + 7 * D, yaw: 0, fov: fov * 0.9 },
   };
 }
@@ -40,6 +42,8 @@ export class CameraRig {
   poses!: Record<PoseName, Pose>; readonly shake = new THREE.Vector3(); /** 타격 순간 시야가 앞으로 쏠리는 정도 */ punch = 0;
   /** 결정적 순간의 낮은 각도. at 을 향해 왼쪽 앞에서 올려다본다 */
   closeUp(at: THREE.Vector3, dur = 0.35) { const f = this.poses.seat.fov, wide = this.cam.aspect < 1; const pos = new THREE.Vector3(at.x * 0.7 - (wide ? 0.10 : 0.13), wide ? 0.17 : 0.15, at.z + (wide ? 0.50 : 0.44)), d = at.clone().setY(0.115).sub(pos); this.poses.close = { pos, yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)) + 0.06, fov: f * 0.86 }; this.name = 'seat'; this.go('close', dur); }
+  /** 산길의 한 자리를 가까이 들여다본다 */
+  focus(at: THREE.Vector3, dur = 0.45, from = -1) { const tall = this.cam.aspect < 1, pos = at.clone().add(new THREE.Vector3(0.19 * from, tall ? 0.20 : 0.21, 0.38)), d = at.clone().add(new THREE.Vector3(0.004, 0.048, 0)).sub(pos); this.poses.close = { pos, yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), fov: this.poses.seat.fov * 0.80 }; if (this.name === 'close') this.name = 'seat'; this.go('close', dur); }
   name: PoseName = 'seat';
   private from!: Pose; private cur!: Pose; private t = 1; private dur = 0.5;
   private look = new THREE.Vector2(); private lookV = new THREE.Vector2(); readonly lookTarget = new THREE.Vector2(); /** 고른 물건 쪽으로 돌린 시선 */ readonly nudge = new THREE.Vector2();

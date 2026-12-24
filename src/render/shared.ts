@@ -21,13 +21,15 @@ export const shared = {
   /** 칸마다의 빛 8x8: r 갈 수 있는 칸, g 잡을 수 있는 칸, b 지금 겨눈 칸, a 부서진 칸 */
   tSq: { value: new THREE.DataTexture(new Uint8Array(256), 8, 8, THREE.RGBAFormat) },
   tBN: { value: null as THREE.Texture | null },
-  /** 눈사태 진행 0..1 */ uAva: { value: 0 },
+  /** 눈사태 진행 0..1 */ uAva: { value: 0 }, /** 산을 오른 정도 0..1. 오를수록 설산이 다가온다 */ uNear: { value: 0 },
   /** 0 내 촛불, 1 왕의 촛불, 2 성냥불 */ uCandleP: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
   uCandleI: { value: [0, 0, 0] },
   /** 탁자에 닿은 왕의 손: 손마다 손바닥과 손가락 다섯의 선분(xz, xz)과 [진하기, 굵기] */ uPress: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uPressK: { value: Array.from({ length: 12 }, () => new THREE.Vector2()) }, uPressOn: { value: 0 },
 };
 export const ID = { sky: 0, sea: 1, terrain: 2, table: 10, frame: 11, square: 12, wax: 13, brass: 14, iron: 15, drift: 16, flake: 20, tree: 21, flame: 22, king: 30, chair: 31, glint: 33, debris: 34, piece: 40 } as const;
 
+/** 산을 오르면 먼 지형만 이쪽으로 당겨진다 */
+export const NEARER = 'uniform float uNear; vec3 nearer(vec3 p){ p.xz*=1.-.36*uNear*smoothstep(80.,420.,length(p.xz)); return p; } ';
 export const GOUT = /* glsl */ `
 precision highp float; precision highp sampler2D;
 layout(location=0) out vec4 gA; layout(location=1) out vec4 gB;

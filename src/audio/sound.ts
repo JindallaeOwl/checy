@@ -81,6 +81,14 @@ export class Sound {
   hairline() { for (let i = 0; i < 6; i++) this.clack(r(3000, 6500), 0.08, i * r(0.006, 0.022), 0.6); this.buzz(9); }
   caw() { for (let k = 0; k < 2; k++) { const f = r(520, 600); for (const m of [1, 1.52, 2.1]) this.tone(f * m, f * m * 0.72, 0.055 / m, 0.02, 0.17, k * 0.27, 0.8, 'sawtooth'); this.hiss('bandpass', 1500, 950, 2.5, 0.16, 0.015, 0.17, k * 0.27, 0.7); } }
   flap() { this.hiss('bandpass', 480 * r(0.85, 1.15), 190, 0.9, 0.16, 0.03, 0.075, 0, 0.2); this.hiss('highpass', 2600, 1500, 0.6, 0.02, 0.02, 0.05); }
+  /** 돌이 돌을 밀며 솟는다 */
+  grind(sec: number) { this.hiss('lowpass', 210, 90, 1.2, 0.42 * Math.min(1, 0.4 + sec * 0.4), 0.10, sec, 0, 0.4); this.tone(46, 31, 0.30 * Math.min(1, sec), 0.12, sec); const n = Math.round(sec * 14); for (let i = 0; i < n; i++) { this.hiss('bandpass', r(240, 900), 200, 4, 0.13, 0.002, r(0.03, 0.09), (i / n) * sec + r(0, 0.05), 0.4); if (i % 3 === 0) this.clack(r(500, 1500), 0.030, (i / n) * sec, 0.4); } this.buzz(sec > 1 ? [30, 40, 40, 40, 60] : 18); }
+  /** 능선이 일어설 때 멀리서 눈이 쓸려 내린다 */
+  avalanche2() { this.hiss('lowpass', 90, 520, 0.7, 0.42, 0.9, 1.5, 0, 0.6); this.hiss('bandpass', 500, 1500, 0.6, 0.10, 1.0, 1.2, 0.2, 0.6); }
+  /** 쇠가 쇠를 때린다. 칠수록 높아진다 */
+  clang(i: number) { const p = Math.pow(1.09, i) * r(0.985, 1.015); this.tone(190 * p, 58, 0.50, 0.001, 0.14, 0, 0.3); for (const [f, g, d] of [[1180, 0.15, 0.55], [1873, 0.11, 0.42], [2960, 0.08, 0.30], [4410, 0.05, 0.18], [6120, 0.03, 0.10]]) this.tone(f * p, f * p * 0.995, g, 0.001, d, 0, 0.7); this.hiss('highpass', 5200, 3800, 0.8, 0.16, 0.001, 0.05, 0, 0.5); for (let k = 0; k < 6; k++) this.clack(r(2800, 6000), 0.022, 0.03 + r(0, 0.22), 0.5); this.buzz(18 + 8 * i); }
+  /** 눈보라 한 자락 */
+  gust(k: number) { this.hiss('bandpass', 340, 1300, 0.8, 0.46 * k, 0.28, 0.9, 0, 0.5); this.hiss('highpass', 2600, 5200, 0.6, 0.07 * k, 0.32, 0.8, 0.05, 0.5); this.tone(420 * r(0.95, 1.05), 610, 0.018 * k, 0.35, 0.7, 0.05, 0.9); }
   bell() { const p = r(0.995, 1.005); for (const [f, g, d] of [[1318, 0.16, 1.9], [2637, 0.09, 1.2], [3560, 0.07, 0.8], [5274, 0.03, 0.4], [659, 0.04, 1.4]]) this.tone(f * p, f * p * 0.999, g, 0.001, d, 0, 0.7); this.clack(900, 0.08); this.buzz(16); }
   defeat() { this.tone(98, 41, 0.4, 0.02, 2.4, 0, 0.7, 'triangle'); this.tone(103.8, 43, 0.3, 0.02, 2.6, 0.02, 0.7, 'triangle'); this.hiss('bandpass', 1800, 160, 0.8, 0.25, 0.1, 1.8, 0.1, 0.8); }
 }

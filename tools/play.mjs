@@ -4,7 +4,7 @@ const pw = createRequire(execSync('npm root -g').toString().trim() + '/')('playw
 const want = process.argv[2] ?? 'open', dev = process.argv[3] ?? 'phone', port = 5300 + (Math.random() * 300 | 0);
 const sv = await createServer({ server: { port, hmr: false, ws: false }, logLevel: 'error' }); await sv.listen(); const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const [w, h, d] = dev === 'phone' ? [390, 844, 3] : [1440, 900, 1], p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: d }); p.on('pageerror', (e) => console.log('ERR', e.message, e.stack?.split('\n')[1])); p.on('console', (m) => (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|AudioContext/.test(m.text())))&&!/ebSocket|websocket|vite|Vite/.test(m.text()) && console.log(m.text().slice(0, 900)));
-await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => window.__stage, null, { timeout: 25000 }); await p.evaluate(() => { window.__stage.halt(); window.__stage.shot({}); });
+await p.goto(`http://localhost:${port}/?classic`); await p.waitForFunction(() => window.__stage, null, { timeout: 25000 }); await p.evaluate(() => { window.__stage.halt(); window.__stage.shot({}); });
 await p.waitForTimeout(1500); // 천 워커 준비
 /** 게임 시간을 sec 만큼 흘린다. 천 워커의 답을 기다리며 */
 globalThis.run = (sec, dt = 1 / 48) => p.evaluate(async ([sec, dt]) => { for (let t = 0; t < sec; t += dt) { window.__stage.step(dt); for (let k = 0; k < 60 && window.__stage.king.busy; k++) await new Promise((r) => setTimeout(r, 1)); } }, [sec, dt]);

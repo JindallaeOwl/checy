@@ -3,7 +3,7 @@ import { createServer } from 'vite'; import { createRequire } from 'node:module'
 const pw = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright'), dev = process.argv[2] ?? 'phone', port = 5950 + (Math.random() * 40 | 0);
 const sv = await createServer({ server: { port, hmr: false, ws: false }, logLevel: 'error' }); await sv.listen(); const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
 const [w, h, d] = dev === 'phone' ? [390, 844, 3] : [1440, 900, 1], p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: d }); p.on('pageerror', (e) => console.log('ERR', e.message));
-await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => window.__stage, null, { timeout: 40000 });
+await p.goto(`http://localhost:${port}/?classic`); await p.waitForFunction(() => window.__stage, null, { timeout: 40000 });
 console.log(JSON.stringify(await p.evaluate(async () => {
   const S = window.__stage, r = S.pipe.renderer, gl = r.getContext(), px = new Uint8Array(4), out = {}; S.halt(); S.shot({}); await new Promise((q) => setTimeout(q, 1500)); for (let i = 0; i < 30; i++) { S.step(1 / 60); await new Promise((q) => setTimeout(q, 4)); }
   r.info.autoReset = false; const passes = [], R = r.render.bind(r); let on = true; r.render = (s, c) => { if (!on) return; const a = { ...r.info.render }, t0 = performance.now(); R(s, c); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); passes.push([r.info.render.calls - a.calls, r.info.render.triangles - a.triangles, performance.now() - t0]); };

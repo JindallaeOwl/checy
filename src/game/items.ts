@@ -24,7 +24,7 @@ export interface Used { state: State; /** 쓴 물건 */ kind: number; /** 실제
 /** 물건을 쓴다. 되지 않는 대상이면 null */
 export function use(s0: State, slot: number, at = -1): Used | null {
   if (!targets(s0, slot).includes(at)) return null; const s = clone(s0), i = me01(s.turn), kind = s.bag[i][slot], as = real(s, kind); let got = 0; s.bag[i].splice(slot, 1); s.used++; s.last[i] = as;
-  switch (as) { case HOURGLASS: s.extra++; break; case HAMMER: s.hole[at] = s.ply + 4; break; case ICE: s.ice[at] = s.ply + 2; break; case NEEDLE: s.board[at] = s.turn * P; s.dead[i]--; break; case LIQUOR: s.wild = at; break; case FEATHER: got = s.bag[1 - i].splice(at, 1)[0]; if (s.bag[i].length < BAG) s.bag[i].push(got); break; }
+  switch (as) { case HOURGLASS: s.extra++; break; case HAMMER: s.hole[at] = s.ply + 4; break; case ICE: s.ice[at] = s.ply + 2; break; case NEEDLE: { s.board[at] = s.turn * P; s.dead[i]--; const g = s.gone[i].findIndex((q) => (q & 7) === P); if (g >= 0) s.mark[at] = s.gone[i].splice(g, 1)[0] >> 3; break; } case LIQUOR: s.wild = at; break; case FEATHER: got = s.bag[1 - i].splice(at, 1)[0]; if (s.bag[i].length < BAG) s.bag[i].push(got); break; }
   return { state: s, kind, as, got };
 }
 export const draw = (rnd: () => number) => KINDS[Math.min(7, (rnd() * 8) | 0)];

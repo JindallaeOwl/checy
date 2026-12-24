@@ -16,6 +16,7 @@ import { SHADES } from './generated/shade';
 import { CameraRig, quatOf } from './camera/rig';
 import { makePieces } from './scene/pieces';
 import { makeThings } from './scene/things';
+import { makePeak } from './scene/peak';
 import { Caption } from './ui/caption';
 import { Game } from './play/game';
 import { Sound } from './audio/sound';
@@ -38,13 +39,13 @@ function start() {
   const layout = () => {
     const w = innerWidth, h = innerHeight, key = [w, h, devicePixelRatio, prefs.v.fine].join(); if (!w || !h || key === laid) return; laid = key; // 폰은 크기가 그대로여도 주소창 때문에 알려 온다
     const res = pickResolution(w, h, devicePixelRatio || 1, 600, prefs.v.fine ? 0 : 1);
-    pipe.resize(res); rig.resize(res.w / res.h); game.spells.layout(res.w >= res.h); caption.layout(res.cssW / res.w, w, res.w < res.h ? h * 0.035 : 14);
+    pipe.resize(res); rig.resize(res.w / res.h); game.spells.layout(res.w >= res.h); game.climb.layout(); caption.layout(res.cssW / res.w, w, res.w < res.h ? h * 0.035 : 14);
     if (res.w < res.h) mine.group.position.set(-0.128, 0, 0.445); else mine.group.position.set(-0.37, 0, 0.2); // 가로 화면에선 보드 앞이 잘리므로 옆자리로
     pipe.setDitherAnchors(quatOf(rig.poses.seat), quatOf(rig.poses.board));
   };
   const sound = new Sound(), prefs = new Prefs((k) => { if (k === 'sound') sound.mute(prefs.v.sound); if (k === 'vibrate') { sound.vibrate = prefs.v.vibrate; if (prefs.v.vibrate) sound.buzz(20); } if (k === 'shake') game.fx.shakeOn = prefs.v.shake; if (k === 'fine') layout(); }, () => dev.toggle());
   const caption = new Caption(), candles = (m: boolean) => { mine.setLit(m); theirs.setLit(!m); };
-  const game = new Game(makePieces(), makeThings(), rig, king, { sound, flash: () => prefs.v.shake, say: (t) => caption.show(t), mirror: (eye, at, fov) => pipe.mirror(scene, eye, at, fov) }, candles); scene.add(game.root);
+  const game = new Game(makePieces(), makeThings(), rig, king, { sound, flash: () => prefs.v.shake, say: (t) => caption.show(t), mirror: (eye, at, fov) => pipe.mirror(scene, eye, at, fov) }, candles, makePeak(), board); scene.add(game.root);
   sound.on = prefs.v.sound; sound.vibrate = prefs.v.vibrate; game.fx.shakeOn = prefs.v.shake;
   layout(); addEventListener('resize', layout); addEventListener('orientationchange', layout);
 
@@ -90,7 +91,7 @@ function start() {
   const step = (wall: number) => {
     const real = dev.clock(wall), dt = real ? game.update(real, time, pipe.res.h) : 0; time += dt; shared.uTime.value = time;
     clear += (stormTo - clear) * (1 - Math.exp(-real * 2.1)); if (stormTo === 0 && clear < 0.004) clear = 0; storm = Math.max(clear, game.stormy);
-    pipe.uniforms.uInvert.value = game.invert; pipe.uniforms.uDim.value = game.dim; shared.uAva.value = game.ava; const hush = Math.max(game.still, game.spells.frozen); king.calm = hush; pipe.uniforms.uWoozy.value = game.spells.woozy * (prefs.v.shake ? 1 : 0.25); rig.shake.copy(game.fx.shake); sound.ambience(real, storm, game.tension, hush, time);
+    pipe.uniforms.uInvert.value = game.invert; pipe.uniforms.uDim.value = game.dim; shared.uAva.value = game.ava; shared.uNear.value += (game.climb.height01 - shared.uNear.value) * (1 - Math.exp(-real * 0.8)); const hush = Math.max(game.still, game.spells.frozen); king.calm = hush; pipe.uniforms.uWoozy.value = game.spells.woozy * (prefs.v.shake ? 1 : 0.25); rig.shake.copy(game.fx.shake); sound.ambience(real, storm, game.tension, hush, time);
     const jt = game.fx.jolt; board.position.y = jt.y; board.rotation.set(jt.rx, 0, jt.rz);
     pipe.uniforms.uStorm.value = storm * (0.86 + 0.14 * Math.sin(time * 0.7));
     rig.update(time, real); dev.frame(wall, dt);
@@ -112,7 +113,7 @@ function start() {
   // 스크린샷 도구(tools/shots.mjs)가 정해진 시각과 자세를 그대로 재현하는 데 쓴다
   if (import.meta.env.DEV) (window as any).__stage = {
     rig, pipe, shared, game, king, prefs, dev, step: (dt: number) => step(dt), halt: () => cancelAnimationFrame(raf), info: () => pipe.renderer.info,
-    shot(o: { storm?: number; pose?: 'seat' | 'board' | 'foe' | 'close'; time?: number; look?: [number, number] }) {
+    shot(o: { storm?: number; pose?: 'seat' | 'board' | 'foe' | 'close' | 'road'; time?: number; look?: [number, number] }) {
       cancelAnimationFrame(raf); storm = clear = stormTo = o.storm ?? 0; if (!begun && !storm) game.begin(); begun = true; if (o.pose) { rig.name = o.pose; } rig.resize(pipe.res.w / pipe.res.h);
       rig.lookTarget.set(...(o.look ?? [0, 0])); time = (o.time ?? 12) - 2; for (let i = 0; i < 60; i++) rig.update(time, 1 / 30); step(0.0001); time = o.time ?? 12; step(0.0001);
     },
