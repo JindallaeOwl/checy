@@ -72,10 +72,17 @@ export class Game {
   /** 눌렀을 때. 둘러보기로 넘겨야 하면 false */
   down(x: number, y: number, touch = false): boolean {
     this.touchy = touch;
-    if (this.phase === 'choose') return true; if (this.phase !== 'mine') return false; if (this.queued) return true; const o0 = this.touch(x, y); if (o0 !== null) return o0;
-    if (this.held) { const t = this.pickTo(x, y), o = this.pickMine(x, y), g = t && this.ground(x, y, BOARD_TOP), mid = !!g && at(t!.q.to).distanceTo(g) < SQ * 0.32; /* 앞에 선 내 기물의 머리가 가려도 빛나는 칸의 가운데는 그 칸이다 */ if (t && (mid || !o || t.d <= o.d)) { this.hover = t.q.to; this.light(); this.hook(at(t.q.to), x, y); return true; } if (o) { this.back(); this.grab(o.q, x, y); return true; } const H = this.held, f = at(H.sq); this.hook(this.axis({ p: this.hp.clone(), h: HEIGHT[H.type] }, x, y) < this.tol ? f : this.point(x, y), x, y); return true; }
+    if (this.phase === 'choose') return true; if (this.phase !== 'mine') return false; if (this.queued) return true; if (this.held && this.home(x, y)) { this.press = null; this.kind = 'home'; this.hover = -1; this.light(); this.hook(at(this.held.sq), x, y); return true; } const o0 = this.touch(x, y); if (o0 !== null) return o0;
+    if (this.held) { this.kind = 'away'; const t = this.pickTo(x, y), o = this.pickMine(x, y), g = t && this.ground(x, y, BOARD_TOP), mid = !!g && at(t!.q.to).distanceTo(g) < SQ * 0.32; /* 앞에 선 내 기물의 머리가 가려도 빛나는 칸의 가운데는 그 칸이다 */ if (t && (mid || !o || t.d <= o.d)) { this.kind = 'to'; this.aimed = this.hover = t.q.to; this.light(); this.hook(at(t.q.to), x, y); return true; } if (o) { this.back(); this.grab(o.q, x, y); return true; } const H = this.held, f = at(H.sq); this.hook(this.axis({ p: this.hp.clone(), h: HEIGHT[H.type] }, x, y) < this.tol ? f : this.point(x, y), x, y); return true; }
     const o = this.pickMine(x, y); if (!o) return false; return this.grab(o.q, x, y);
   }
+  /** 들고 있는 기물을 도로 내려놓으려는 누름인가. 떠나온 칸이 다른 무엇보다 먼저다. 잘못 둔 수는 무를 수 없으니 경계는 갈 칸 쪽으로 조금 넓힌다.
+   *  키 큰 기물은 몸통이 앞 칸 위로 겹쳐 보이므로, 시점이 그대로일 때 집었던 그 자리를 다시 누른 것도 취소로 본다(갈 칸의 한가운데만 빼고) */
+  private home(x: number, y: number) {
+    const f = at(this.held!.sq), g = this.ground(x, y, BOARD_TOP); if (!g) return false; const d = Math.max(Math.abs(g.x - f.x), Math.abs(g.z - f.z)) / SQ; if (d < 0.62) return true;
+    const a = this.project(f), w = this.project(f.clone().setX(f.x + SQ)).distanceTo(a); return a.distanceTo(this.spot.foot) < 3 && Math.hypot(x - this.spot.x, y - this.spot.y) < w * 0.3 && !this.legal.some((m) => at(m.to).distanceTo(g) < SQ * 0.32);
+  }
+  /** 이번 누름의 뜻: 새로 집음, 도로 내려놓음, 갈 칸을 고름, 그 밖 */ private kind: 'grab' | 'home' | 'to' | 'away' = 'away'; private aimed = -1; private pressT = 0; /** 집을 때 누른 자리와 그때 보이던 칸의 자리 */ private spot = { x: 0, y: 0, foot: new THREE.Vector2() };
   /** 물건, 종, 빛나는 대상. 상관없는 곳이면 null */
   private touch(x: number, y: number): boolean | null {
     this.press = null; const S = this.spells, sel = S.sel, h = S.hit(x, y); if (sel) { const to = S.target(x, y); if (to >= 0 && !(h && h.t === sel.t && h.d < 14)) { this.press = { to }; sel.hover = S.squares ? to : -1; this.light(); return true; } }
@@ -83,14 +90,14 @@ export class Game {
     if (sel) { S.deselect(); return this.pickMine(x, y) ? null : true; } return null; }
   private grab(m: Man, x: number, y: number) {
     const l = moves(this.state).filter((q) => q.from === m.sq); if (!l.length) { this.hooks.sound.nope(); m.vx += 5; m.v += 0.10; return true; }
-    this.held = m; m.held = true; this.legal = l; this.raise(m); this.drag = false; this.hover = -1; this.hook(at(m.sq), x, y); this.rig.go('board', 0.42); this.light(); return true; }
+    this.held = m; m.held = true; this.legal = l; this.raise(m); this.drag = false; this.hover = -1; this.kind = 'grab'; this.spot = { x, y, foot: this.project(at(m.sq)) }; this.hook(at(m.sq), x, y); this.rig.go('board', 0.42); this.light(); return true; }
   /** 기물이 제자리에서 들리기 시작한다 */
   private raise(m: Man) { this.carry.start(m.home ? m.home.p : at(m.sq).setY(BOARD_TOP + m.y), 1.3); m.home = null; m.y = m.v = 0; this.carry.pose(HEIGHT[m.type] * 0.8, this.hp, this.hq); this.grabT = 0; this.lift = 0; this.want = null; this.hooks.sound.pick(m.type); }
   private sx = 0; private sy = 0; private x0 = 0; private y0 = 0; private grip = new Grip(); private touchy = false;
   /** 손가락이 가리키는 보드 위의 점. 지평선 쪽을 가리켜도 너무 멀리 가지 않는다 */
   private point(x: number, y: number) { const g = this.ground(x, y, BOARD_TOP), o = this.rig.cam.position; if (g && g.z < o.z) return g.set(clampD(g.x, 1.2), BOARD_TOP, clampD(g.z, 1.2)); return new THREE.Vector3(clampD(o.x + ((x / innerWidth) * 2 - 1) * 1.2, 1.2), BOARD_TOP, -1.2); }
   /** 누른 자리와 기물(또는 누른 칸)의 간격을 기억한다 */
-  private hook(foot: THREE.Vector3, x: number, y: number) { this.sx = this.x0 = x; this.sy = this.y0 = y; this.grip.start(foot, this.point(x, y)); }
+  private hook(foot: THREE.Vector3, x: number, y: number) { this.sx = this.x0 = x; this.sy = this.y0 = y; this.pressT = 0; this.grip.start(foot, this.point(x, y)); }
   /** 끄는 동안 남겨 둘 간격. 몸통을 잡은 만큼(지금 시점에서 몸통이 가리는 바닥의 길이)에서, 손가락은 기물을 가리니 더 좁힌다 */
   private rest() { const o = this.rig.cam.position, p = this.want ?? at(this.held!.sq); return HEIGHT[this.held!.type] * 0.6 * Math.hypot(o.x - p.x, o.z - p.z) / Math.max(0.05, o.y - BOARD_TOP) * (this.touchy ? 0.42 : 0.5); }
   move(x: number, y: number) { if (this.press) return; if (this.phase !== 'mine' || !this.held || this.queued) return; if (!this.drag && Math.hypot(x - this.x0, y - this.y0) > 9) this.drag = true; if (this.drag) { this.sx = x; this.sy = y; this.grip.move(this.point(x, y), this.rest()); this.aim(); } }
@@ -101,7 +108,9 @@ export class Game {
     if (h !== this.hover) { this.hover = h; if (h >= 0) this.hooks.sound.buzz(3); this.light(); } this.want = w.setY(BOARD_TOP + SQ); }
   up(x: number, y: number) {
     if (this.phase === 'choose') { this.choose(x, y); return; } if (this.press) { const p = this.press; this.press = null; if (this.phase !== 'mine') return; if (p.t) { if (this.held) this.back(); this.spells.tapThing(p.t); } else this.spells.cast(this.spells.sel!.slot, p.to!); return; } if (this.phase !== 'mine' || !this.held || this.queued) return;
-    if (this.drag) { this.move(x, y); const h = this.hover, slip = this.grabT < 0.3 && Math.hypot(x - this.x0, y - this.y0) < 22; this.drag = false; if (h >= 0) this.commit(h); else if (slip) this.want = null; /* 누르다 살짝 미끄러진 것은 고른 것으로 본다 */ else this.back(); return; }
+    if (this.drag) { this.move(x, y); const h = this.hover, slip = this.pressT < 0.3 && Math.hypot(x - this.x0, y - this.y0) < 22; this.drag = false;
+      if (slip && this.kind === 'grab') { this.want = null; this.hover = -1; this.light(); } else if (slip && this.kind === 'to') this.commit(this.aimed); else if (h >= 0 && !slip) this.commit(h); else this.back(); return; } // 짧게 누르다 살짝 미끄러진 것은 끈 것이 아니라 누른 것이다
+    if (this.kind === 'home') { this.back(); return; }
     if (this.hover >= 0) { this.commit(this.hover); return; } if (this.lift > 0.5) { const o = this.pickMine(x, y); if (!o) { const m = this.axis({ p: at(this.held.sq), h: 0.1 }, x, y); if (m > this.tol || this.grabT > 0.3) this.back(); } }
   }
   cancel() { this.press = null; if (this.phase === 'mine' && this.held && !this.queued) this.back(); }
@@ -160,7 +169,7 @@ export class Game {
     const dt = this.fx.time(real) * (this.phase === 'end' || this.phase === 'over' ? 1 : this.boost), S = this.hooks.sound; const H = this.held;
     // 내 기물: 누르는 즉시 뿌리가 떨어지며 기울고, 곧바로 떠오른다
     if (H && !this.st) {
-      const h = this.phase === 'mine' ? real : dt; this.grabT += h; this.lift += (1 - this.lift) * (1 - Math.exp(-h * CARRY.rise));
+      const h = this.phase === 'mine' ? real : dt; this.grabT += h; this.pressT += h; this.lift += (1 - this.lift) * (1 - Math.exp(-h * CARRY.rise));
       if (this.phase === 'mine') { this.grip.camera(this.point(this.sx, this.sy)); if (this.drag) this.aim(); } const tgt = this.promo ? at(this.promo.mv[0].to) : this.want ? this.want.clone() : at(H.sq); tgt.y = BOARD_TOP + SQ;
       this.carry.step(tgt, h); this.carry.pose(HEIGHT[H.type] * 0.8, this.hp, this.hq);
       if (this.queued && this.lift >= 0.75 && this.phase === 'mine') this.launch(); else if (this.after && this.lift >= 0.9) { const f = this.after; this.after = null; f(); }
