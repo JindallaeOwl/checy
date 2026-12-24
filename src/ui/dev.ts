@@ -5,7 +5,7 @@ import { B, K, key, moves, N, P, plain, play, Q, R, type Move, type State } from
 import type { GestureName } from '../king/gesture';
 /** 숫자 1 왼쪽의 ` 키로 여닫는 개발자 메뉴. 왕의 자세, 기물과 물건의 동작, 연출을 골라 보고 시간과 시점을 바꾼다. 하던 판은 건드리지 않는다 */
 type View = 'game' | 'front' | 'side' | 'top' | 'hand';
-const POSES: [GestureName | null, string][] = [[null, '기본 자세'], ['invite', '두라고 손짓'], ['crystal', '결정 띄우기'], ['table', '두 손 얹기'], ['pray', '합장'], ['loom', '탁자 짚기'], ['halt', '멈춰 세우기'], ['clap', '느린 박수']];
+const POSES: [GestureName | null, string][] = [[null, '기본 자세'], ['invite', '두라고 손짓'], ['crystal', '결정 띄우기'], ['table', '두 손 얹기'], ['pray', '합장'], ['halt', '멈춰 세우기'], ['clap', '느린 박수']];
 const MEN: [number, string][] = [[P, '폰'], [N, '나이트'], [B, '비숍'], [R, '룩'], [Q, '퀸'], [K, '킹']], PREY: [number, string][] = [[0, '빈칸'], [P, '폰'], [Q, '퀸'], [K, '킹']];
 const ITEMS = ['모래시계', '망치', '성냥', '얼음 조각', '실과 바늘', '독한 술', '거울', '까마귀 깃털'], SPEEDS = [1, 0.5, 0.25, 0.1];
 const VIEWS: [View, string][] = [['game', '게임 그대로'], ['front', '정면'], ['side', '옆'], ['top', '위'], ['hand', '손 가까이']];

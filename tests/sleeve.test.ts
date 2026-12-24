@@ -7,7 +7,7 @@ function film(what: GestureName | [number, number, number]) {
   if (typeof what === 'string') { A.gesture(what); for (let i = 0; i < 36; i++) P.push(A.step(1 + i / 24, 1 / 24).pose); const q = P[P.length - 1]; hold = P.length; for (let i = 0; i < 120; i++) P.push(q); A.gesture(null); for (let i = 0; i < 40; i++) P.push(A.step(4 + i / 24, 1 / 24).pose); }
   else { A.play([{ type: what[0], from: sq(what[1]), to: sq(what[2]), cap: null, place: () => {}, beat: () => {}, landed: () => {} } as never]); for (let i = 0; i < 160 && !A.idle; i++) P.push(A.step(1 + i / 24, 1 / 24).pose); } const back = P.length; for (let i = 0; i < 120; i++) P.push(base); return { P, hold, back };
 }
-it.each([[[1, 52, 36]], [[5, 59, 3]], ['halt'], ['clap'], ['table'], ['pray'], ['loom'], ['invite']] as [GestureName | [number, number, number]][])('%s: 소매가 팔 위에서 스스로 흐르고, 멈추면 가라앉고, 기본 주름으로 돌아온다', (what) => {
+it.each([[[1, 52, 36]], [[5, 59, 3]], ['halt'], ['clap'], ['table'], ['pray'], ['invite']] as [GestureName | [number, number, number]][])('%s: 소매가 팔 위에서 스스로 흐르고, 멈추면 가라앉고, 기본 주름으로 돌아온다', (what) => {
   const { P, hold, back } = film(what), L = new LiveCloth(d), out = new ArrayBuffer(L.n * 36), X = new Float32Array(out, 0, L.n * 3), now = (L as unknown as { now: Float32Array }).now && L, c = L.c, uv = c.garments.flatMap((g) => g.uv), S: number[] = [], C: number[] = [], w = new Float32Array(L.n);
   for (let i = 0; i < L.n; i++) if (d.panel[i] >> 2 === 1 && Math.abs(d.uv[i * 2]) / 30000 > 0.36) S.push(i); for (let i = c.garments[1].start; i < c.garments[1].start + c.garments[1].count; i++) if (Math.abs(uv[i * 2]) > 0.42) C.push(i); let last = P[0]; for (let k = 0; k < 24; k++) L.tick(last, last, k / 24, 0, 1, out); const X0 = X.slice(); let a = X.slice(), b = X.slice(), own = 0, shake = 0, settle = 0, inn = 0, bare = 0;
   P.forEach((p, f) => { L.tick(last, p, 1 + f / 24, 0, 1, out); last = p; const r = (now as unknown as { now: Float32Array }).now; if (f < back) for (const i of C) own = Math.max(own, Math.hypot(c.x[i * 3] - r[i * 3], c.x[i * 3 + 1] - r[i * 3 + 1], c.x[i * 3 + 2] - r[i * 3 + 2])); const cs = colliders(solveJoints(p)); let k = 0;
@@ -17,14 +17,14 @@ it.each([[[1, 52, 36]], [[5, 59, 3]], ['halt'], ['clap'], ['table'], ['pray'], [
   expect(own).toBeGreaterThan(0.08); expect(shake).toBeLessThan(0.0008); expect(settle).toBeLessThan(0.0008); expect(bare).toBeLessThan(0.03); expect(inn).toBeLessThan(0.01);
 }, 60000);
 /** 손이 조금씩 움직이는 진짜 몸짓에서도 옷이 부르르 떨지 않는가: 이웃한 세 장면에서 갔다가 되돌아온 거리의 평균 */
-it.each(['invite', 'crystal', 'table', 'pray', 'loom'] as GestureName[])('%s: 손짓이 이어지는 동안 옷이 떨리지 않는다', (g) => {
+it.each(['invite', 'crystal', 'table', 'pray'] as GestureName[])('%s: 손짓이 이어지는 동안 옷이 떨리지 않는다', (g) => {
   const A = new KingActor(), P: Pose[] = []; for (let i = 0; i < 6; i++) P.push(A.step(i / 24, 1 / 24).pose); A.gesture(g); for (let i = 0; i < 200; i++) P.push(A.step(1 + i / 24, 1 / 24).pose);
   const L = new LiveCloth(d), out = new ArrayBuffer(L.n * 36), X = new Float32Array(out, 0, L.n * 3), F = new Float32Array(L.n); let last = P[0], a = X.slice(), b = X.slice(), N = 0;
   P.forEach((p, f) => { L.tick(last, p, 1 + f / 24, 0, 0, out); last = p; if (f > 60) { N++; for (let i = 0; i < L.n; i++) if (X[i * 3 + 1] > 0) { const q = i * 3; F[i] += Math.hypot(X[q] - 2 * a[q] + b[q], X[q + 1] - 2 * a[q + 1] + b[q + 1], X[q + 2] - 2 * a[q + 2] + b[q + 2]); } } [a, b] = [b, a]; a.set(X); });
   expect(Math.max(...F) / N).toBeLessThan(0.0018);
 }, 60000);
 /** 몸을 기울이거나 멀리 뻗어도 두건이 어깨에 파고들지 않고, 뒷자락이 몸통 옆으로 삐져나오지 않는다 */
-it.each([[[1, 52, 36]], ['loom'], ['table'], ['pray']] as [GestureName | [number, number, number]][])('%s: 두건이 몸 위에 얹혀 있고 뒷자락은 등 뒤에 있다', (what) => {
+it.each([[[1, 52, 36]], ['table'], ['pray']] as [GestureName | [number, number, number]][])('%s: 두건이 몸 위에 얹혀 있고 뒷자락은 등 뒤에 있다', (what) => {
   const { P } = film(what), L = new LiveCloth(d), out = new ArrayBuffer(L.n * 36), X = new Float32Array(out, 0, L.n * 3), V: number[] = [], B: number[] = []; for (let i = 0; i < L.n; i++) if (d.panel[i] >> 2 === 2) { const y = d.pos[i * 3 + 1] / 25000, back = d.pos[i * 3 + 2] / 25000 < -0.86; if (!back || y > 0.45) V.push(i); if (back && y < 0.25) B.push(i); }
   let last = P[0], bad = 0; P.slice(0, 80).forEach((p, f) => { L.tick(last, p, 1 + f / 24, 0, 0, out); last = p; if (f % 4) return; const cs = colliders(solveJoints(p)); let k = 0; for (const i of V) if (bodyDist(cs, X[i * 3], X[i * 3 + 1], X[i * 3 + 2]) < -0.003) k++; bad = Math.max(bad, k); });
   expect(bad).toBeLessThan(10); if (what === 'table') { let w = 0; for (const i of B) w = Math.max(w, Math.abs(X[i * 3])); expect(w).toBeLessThan(0.2); }

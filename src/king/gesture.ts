@@ -3,7 +3,7 @@ import { chain, FINGERS, mixPose, RELAX, type HandPose, type V } from '../hand/r
 import { BASE, solveJoints } from './body';
 import { blend, forearm, wrist } from './wrist';
 /** 왕의 몸짓. 자세마다 두 손, 팔꿈치, 허리, 고개를 시간의 함수로 정하고, 어느 순간에 끊겨도 지금 있는 자리에서 다음 자세로 이어진다. */
-export type GestureName = 'invite' | 'crystal' | 'table' | 'pray' | 'loom' | 'halt' | 'clap';
+export type GestureName = 'invite' | 'crystal' | 'table' | 'pray' | 'halt' | 'clap';
 type Two<T> = [T, T];
 export interface Frame { w: Two<V>; q: Two<THREE.Quaternion>; f: Two<HandPose>; /** 팔꿈치가 향하는 쪽 */ el: Two<V>; lean: number; twist: number; push: Two<number>; pitch: number; yaw: number; roll: number; /** 손 위의 결정 0..1 */ gem: number }
 /** 손가락이 향하는 쪽과 손등이 향하는 쪽으로 손을 세운다. 왼손도 오른손 틀로 준다(엄지는 저절로 뒤집힌다) */
@@ -36,8 +36,6 @@ const CLAPS = [0.98, 1.86, 2.78], G: Record<GestureName, Gesture> = {
   table: { in: 0.85, at: (t) => { const p = (a: number) => 0.05 * Math.max(0, Math.sin(t * 6.2 + a)) * st((Math.sin(t * 0.72) - 0.72) / 0.12), F: HandPose = PRESS.map((c, i) => (i ? [c[0], c[1] - 3.4 * p(-i * 0.85), c[2], c[3]] : c)) as HandPose; const b = both([-0.258, 0.0246, -0.470], ...palmDown(0.52, 0.12, -0.06), [-1, 0.02, -0.40], PRESS); return { ...REST, ...b, f: [F, PRESS], lean: 0.07, push: [0.02, 0.02], pitch: -0.05 }; } },
   // 고민
   pray: { in: 0.95, at: (t) => { const u = 0.003 * Math.sin(t * 1.1); return { ...REST, ...both([-0.0279, 0.300 + u, -0.580], [0.20, 1, -0.14], [-1, 0, 0], [-1, -0.62, 0.05], FLAT), lean: 0.075, pitch: 0.36 + 0.012 * Math.sin(t * 0.8) }; } },
-  // 불리
-  loom: { in: 0.95, at: (t) => { const u = 0.010 * Math.sin(t * 0.9); return { ...REST, ...both([-0.272, 0.0246, -0.470], ...palmDown(0.68, 0.12, -0.06), [-1, 0.35, -0.50], PRESS), lean: 0.40 + u, push: [0.045, 0.045], pitch: -0.20, yaw: 0.015 * Math.sin(t * 0.6) }; } },
   // 큰 기물을 잡고
   halt: { in: 0.72, hold: 2.1, at: (t) => { const k = Math.exp(-t * 3.2) * Math.sin(t * 9) * 0.012; return { ...REST, w: [[-0.262, 0.470, -0.600 + k], REST.w[1]], q: [aim([-0.05, 1, 0.02 + k * 3], [0.10, 0.03, -1]), REST_Q[1]], f: [STOP, RELAX], el: [[-0.62, -1, 0.12], REST.el[1]], lean: -0.012, twist: 0.05, push: [0.02, 0], pitch: 0.03, yaw: 0, roll: 0.02 }; } },
   clap: { in: 0.8, hold: 2.75, cues: CLAPS.map((t) => ({ t, k: 'clap' as const })), at: (t) => { // 느리게 벌렸다가 빠르게 마주친다. 부딪힌 뒤 잠깐 머문다
