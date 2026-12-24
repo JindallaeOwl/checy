@@ -177,8 +177,8 @@ export class Game {
       if (this.state.wild !== m.sq) { calm(m, 'tx', 'vx', 1e-4); calm(m, 'tz', 'vz', 1e-4); }
       const p = at(m.sq); m.m.position.set(p.x, p.y + m.y + j.y + p.z * j.rx - p.x * j.rz, p.z); m.m.quaternion.setFromEuler(new THREE.Euler(clampD(m.tx, 0.3) + j.rx, 0, clampD(m.tz, 0.3) + j.rz)).multiply(new THREE.Quaternion().setFromAxisAngle(UP, m.yaw)); }
     if (this.promo) { const p = this.promo; p.t += real; const c = this.rig.cam, f = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion), r = new THREE.Vector3(1, 0, 0).applyQuaternion(c.quaternion), u = new THREE.Vector3(0, 1, 0).applyQuaternion(c.quaternion), w = Math.min(0.105, 0.205 * Math.tan((c.fov * Math.PI) / 360) * c.aspect), o = c.position.clone().addScaledVector(f, 0.46).addScaledVector(u, -0.05); p.men.forEach((m, i) => { const e = smooth((p.t - i * 0.05) / 0.3); m.position.copy(o).addScaledVector(r, (i - 1.5) * w).addScaledVector(u, -0.10 * (1 - e) + 0.004 * Math.sin(time * 2 + i)); m.scale.setScalar(Math.max(0.01, e) * Math.min(1, w / 0.075)); m.quaternion.copy(c.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.42, time * 0.7 + i + 0.6, 0))); }); }
-    if (this.phase === 'think') { this.thinkT += dt; this.waited += real; const w = this.wait;
-      if (!this.hold && ((w && this.thinkT > 0.30) || this.waited > 0.9)) { if (w) this.score = w.score; const p = this.mood.ponder({ score: this.score, gap: w?.gap ?? 0, threat: this.threat(-1), took: w ? 0 : this.waited }); if (p) this.actor.gesture(p.g); else if (this.actor.posing) this.actor.gesture(null); this.hold = p ? this.thinkT + p.sec : 0.42; }
+    if (this.phase === 'think') { this.thinkT += dt; this.waited += real; const w = this.wait; this.scan.set(0.10 * Math.sin(time * 1.5), BOARD_TOP, 0.02 + 0.06 * Math.sin(time * 0.9));
+      if (!this.hold && ((w && this.thinkT > 0.30) || this.waited > 0.9)) { if (w) this.score = w.score; const p = this.mood.ponder({ score: this.score, gap: w?.gap ?? 9999, threat: this.threat(-1), took: w ? 0 : this.waited }); if (p) { this.actor.gesture(p.g); this.actor.gaze = p.g ? null : this.scan; } else if (this.actor.posing) this.actor.gesture(null); this.hold = p ? this.thinkT + p.sec : 0.42; }
       if (w && this.hold && this.thinkT > this.hold) { this.score = w.score; this.wait = null; this.spent += w.ms; this.mood.act(); if (w.slot >= 0) { this.phase = 'his'; this.spells.perform(-1, w.slot, w.at, () => this.turn()); } else if (w.move) this.his(w.move); else this.settle(pass(this.state), null, -1, null); } }
     this.spells.update(real, dt, time);
     if (this.phase === 'mine' && this.actor.idle) { const g = this.mood.idle(real, this.score, !!this.held); if (g !== undefined) this.actor.gesture(g); } this.actor.aura = this.mood.aura;
@@ -196,7 +196,7 @@ export class Game {
     if (this.phase === 'over') this.stormy = Math.max(this.stormy, 0); if (this.reveal > 0) { const a = this.reveal; this.reveal += real; this.stormy = smooth(this.reveal / 0.9) * (1 - smooth((this.reveal - 1.3) / 1.4)); if (a < 1.1 && this.reveal >= 1.1) { this.ava = 0; this.actor.bow = 0; this.setup(fresh()); this.candles(true); } if (this.reveal > 1.9) { this.reveal = 0; this.begin(); } } else if (this.phase !== 'end' && this.phase !== 'over') this.stormy *= Math.exp(-real * 2.5);
   }
   // ---- 개발자 메뉴의 확인용 판. 왕은 스스로 두지 않고, 저장하지 않으며, 나가면 하던 판으로 돌아온다
-  private kept: { s: State | null; level: number } | null = null;
+  /** 고민할 때 눈으로 훑는 자리 */ private scan = new THREE.Vector3(); private kept: { s: State | null; level: number } | null = null;
   /** 벌이던 일을 모두 끊고 이 국면을 차린다 */
   private cut(s: State) {
     for (const m of this.promo?.men ?? []) { this.root.remove(m); (m.material as THREE.Material).dispose(); } this.promo = this.held = this.queued = this.st = this.after = this.want = this.wait = this.onLook = null; this.drag = this.won = false; this.legal = []; this.hover = -1; this.aiId++; this.lookId++;
