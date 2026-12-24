@@ -4,7 +4,7 @@ import { solidMaterial } from '../render/solid';
 import { BOARD_TOP, FRAME } from '../scene/table';
 import type { PieceModels } from '../scene/pieces';
 /** 타격의 물리: 시간 멈춤, 흔들림, 눈가루, 파편, 빛줄기 */
-export const pieceMat = (side: number, id: number) => solidMaterial(side > 0 ? { id, edge: 2, tone: [3.0, 4.35, 5], kind: 'PIECE', spec: 0.55 } : { id, edge: 2, tone: [0.25, 0.85, 1.7], kind: 'PIECE', spec: 0.75 });
+export const pieceMat = (side: number, id: number) => solidMaterial(side > 0 ? { id, edge: 2, tone: [1.8, 4.0, 5], kind: 'PIECE', spec: 0.6, grain: 0.9, carve: 1.5 } : { id, edge: 2, tone: [0.15, 0.85, 2.1], kind: 'PIECE', spec: 0.9, carve: 0.5 });
 interface Body { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; r: number; rest: number; age: number; still: boolean; gone: number; whole: boolean; /** 처음 크기 */ k?: number }
 const NP = 900, R = (a = 1, b = -a) => b + (a - b) * Math.random();
 /** 용수철은 저절로 0이 되지 않는다. 눈에 안 보일 만큼 잦아들면 멈춰서, 그림자를 다시 그리지 않아도 되게 한다 */

@@ -5,7 +5,7 @@ import { GOUT, shared } from './shared';
 
 export interface SolidOpts {
   id: number; edge?: number; /** 그늘 / 중간 / 밝은 면의 톤 (0..5) */ tone: [number, number, number];
-  grain?: number; spec?: number; kind: 'WOOD' | 'STONE' | 'WAX' | 'METAL' | 'SNOW' | 'LEATHER' | 'PIECE' | 'CLOTH'; /** 왕 쪽 조명을 받는다 */ king?: boolean; /** 손: 자세에 따라 손등 힘줄이 비친다 */ hand?: boolean;
+  grain?: number; spec?: number; /** 홈과 목처럼 우묵한 곳을 얼마나 더 어둡게 새길지(기물) */ carve?: number; kind: 'WOOD' | 'STONE' | 'WAX' | 'METAL' | 'SNOW' | 'LEATHER' | 'PIECE' | 'CLOTH'; /** 왕 쪽 조명을 받는다 */ king?: boolean; /** 손: 자세에 따라 손등 힘줄이 비친다 */ hand?: boolean;
 }
 /** 탁자 위 물체용 재질: 톤 3단 램프 + 달빛 그림자 + 촛불 + 구워 둔 AO */
 export function solidMaterial(o: SolidOpts) {
@@ -14,7 +14,7 @@ export function solidMaterial(o: SolidOpts) {
     defines: { [o.kind]: 1, ...(o.hand ? { HAND: 1 } : {}), ...(o.king ? { uKey: 'uKeyK', uShadow: 'uShadowK', uShadowM: 'uShadowMK' } : {}) },
     uniforms: {
       ...shared, uTone: { value: new THREE.Vector3(...o.tone) }, uId: { value: o.id }, uEdge: { value: o.edge ?? 1 },
-      uGrain: { value: o.grain ?? 1 }, uSpec: { value: o.spec ?? 0 }, uFrost: { value: 0 }, ...(o.hand ? { uTendon: { value: new THREE.Vector4() } } : {}),
+      uGrain: { value: o.grain ?? 1 }, uSpec: { value: o.spec ?? 0 }, uCarve: { value: o.carve ?? 0 }, uFrost: { value: 0 }, ...(o.hand ? { uTendon: { value: new THREE.Vector4() } } : {}),
     },
     vertexShader: /* glsl */ `
       in float ao; 
@@ -52,7 +52,7 @@ export function solidMaterial(o: SolidOpts) {
           s-=uTendon[k]*smoothstep(.12,.62,t)*(1.-smoothstep(.84,1.04,t))*d*exp(-d*d); }
         return s*(.72+.56*texture(tNoise,l.xz*vec2(3.,7.)+.2).r)*smoothstep(.25,.75,vUp); }
       #endif
-      uniform vec3 uTone,uKey; uniform float uId,uEdge,uGrain,uSpec,uFrost; uniform sampler2D uShadow,tSq; uniform mat4 uShadowM;
+      uniform vec3 uTone,uKey; uniform float uId,uEdge,uGrain,uSpec,uFrost,uCarve; uniform sampler2D uShadow,tSq; uniform mat4 uShadowM;
       uniform vec3 uCandleP[3]; uniform float uCandleI[3];
       #ifdef WOOD
       uniform vec4 uPress[12]; uniform vec2 uPressK[12]; uniform float uPressOn;
@@ -78,7 +78,7 @@ export function solidMaterial(o: SolidOpts) {
           tex=.50*smoothstep(.80,.90,vein)*vI.x*.8 + (fine-.5)*.45;
         #endif
         #ifdef PIECE
-          vec2 lp=vec2(vL.x+vL.z*.7,vL.y+vL.z*.2); tex=(texture(tNoise,lp*9.).b-.5)*.35-.45*smoothstep(.82,.92,texture(tNoise,lp*5.+uId*.13).a);
+          vec2 lp=vec2(vL.x+vL.z*.7,vL.y+vL.z*.2); tex=((texture(tNoise,lp*9.).b-.5)*.35-.45*smoothstep(.82,.92,texture(tNoise,lp*5.+uId*.13).a))*(uCarve>0.?.45:1.)-uCarve*(1.-smoothstep(.35,.92,vAO));
         #endif
         #ifdef CLOTH
           tex=vL.z<-.325?(texture(tNoise,vec2(vL.x*14.,vL.z*5.)).b-.5)*.5:vL.z<-.075&&vL.z>-.275?.25:(texture(tNoise,vL.xz*11.).g-.5)*.55;

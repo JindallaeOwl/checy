@@ -37,8 +37,8 @@ void main(){
       float jump=(dn-d)/d;
       if(bi!=id){ if(jump>.004){ line=1.; farV=max(farV,b.r*6.);} }
       else if(edge>=2){
-        float back=d-lin(p-N[k]);
-        if((dn-d)-max(back,0.)*1.6 > d*.06){ line=1.; farV=max(farV,b.r*6.); }
+        float back=d-lin(p-N[k]); bool man=(id>=40&&id<100)||(id>=110&&id<=113); // 기물은 작아서 머리와 목, 목과 받침의 겹침까지 옅은 선으로 나눈다
+        if((dn-d)-max(back,0.)*1.6 > (man?.0075:d*.06)){ line=max(line,man?.6:1.); farV=max(farV,b.r*6.); }
         else if(edge==3&&k<3&&k!=1){
           vec3 n0=texelFetch(tB,p,0).xyz*2.-1., n1=texelFetch(tB,clamp(p+N[k],ivec2(0),ivec2(uSize)-1),0).xyz*2.-1.;
           if(dot(n0,n1)<.55 && abs(jump)<.03){ line=max(line,.6); farV=max(farV,b.r*6.); }

@@ -19,6 +19,7 @@ import { Mood } from './mood';
 import { Carry, CARRY, smooth, strike, type Beat, type Pose1, type Strike } from './motion';
 interface Man { type: number; side: 1 | -1; sq: number; m: THREE.Mesh; /** 들썩임 */ y: number; v: number; tx: number; tz: number; vx: number; vz: number; held: boolean; yaw: number; rise: number; /** 든 기물 1, 들고 있는 동안의 나머지 -1 */ lit: number; /** 제자리로 돌아가는 중 */ home: Carry | null; /** 얼어붙었는가, 서리가 퍼진 정도 */ iced: number; frost: number; rime: THREE.Mesh | null }
 type Phase = 'storm' | 'mine' | 'mystrike' | 'think' | 'his' | 'choose' | 'use' | 'end' | 'over';
+/** 나이트는 옆모습이 말로 읽히도록 가운데 쪽으로 돌려 세운다 */ const TURN = 0.95;
 const UP = new THREE.Vector3(0, 1, 0), KEY = 'silver-king-4', clampD = (x: number, a: number) => Math.max(-a, Math.min(a, x));
 const at = (sq: number) => squarePos(file(sq), rank(sq));
 const fresh = () => deal(initial(), Math.random), gift = () => draw(Math.random);
@@ -38,7 +39,7 @@ export class Game {
   }
   private lv(): Level { return LEVELS[this.level]; }
   private store() { if (this.kept) return; try { localStorage.setItem(KEY, JSON.stringify({ s: this.state.winner ? null : save(this.state), level: this.level })); } catch { /* 저장소가 막힌 환경 */ } }
-  add(type: number, side: 1 | -1, sq: number) { const i = this.men.length, m = new THREE.Mesh(this.models.whole[type], pieceMat(side, ID.piece + (this.ids++ % 60))); m.layers.enable(1); m.frustumCulled = false; this.root.add(m); const q: Man = { type, side, sq, m, y: 0, v: 0, tx: 0, tz: 0, vx: 0, vz: 0, held: false, yaw: (side < 0 ? Math.PI : 0) + Math.sin(i * 7.7) * 0.10, rise: 1, lit: 0, home: null, iced: 0, frost: 0, rime: null }; this.men.push(q); return q; }
+  add(type: number, side: 1 | -1, sq: number) { const i = this.men.length, m = new THREE.Mesh(this.models.whole[type], pieceMat(side, ID.piece + (this.ids++ % 60))); m.layers.enable(1); m.frustumCulled = false; this.root.add(m); const q: Man = { type, side, sq, m, y: 0, v: 0, tx: 0, tz: 0, vx: 0, vz: 0, held: false, yaw: (side < 0 ? Math.PI : 0) + Math.sin(i * 7.7) * 0.10 + (type === N ? (file(sq) < 4 ? -1 : 1) * side * TURN : 0), rise: 1, lit: 0, home: null, iced: 0, frost: 0, rime: null }; this.men.push(q); return q; }
   private ids = 0;
   setup(s0: State) { const s: State = { ...plain(), ...s0 }; this.press = null; this.side = 0; for (const m of this.men) this.drop(m); this.men = []; this.fx.clear(); this.state = s; for (let i = 0; i < 64; i++) if (s.board[i]) this.add(Math.abs(s.board[i]), Math.sign(s.board[i]) as 1 | -1, i); this.combo = { 1: 0, '-1': 0 }; this.spells.setup(s); }
   private drop(m: Man) { this.root.remove(m.m); (m.m.material as THREE.Material).dispose(); }
