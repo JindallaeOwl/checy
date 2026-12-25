@@ -32,6 +32,9 @@ describe('물건 여덟 가지', () => {
   });
   it('거울: 상대가 마지막에 쓴 물건이 된다', () => { const s = put({ ...base, e4: -R }, [MIRROR]); expect(targets(s, 0)).toEqual([]); s.last = [0, ICE]; const u = use(s, 0, sq('e4'))!; expect([u.kind, u.as, u.state.last[0]]).toEqual([MIRROR, ICE, ICE]); expect(u.state.ice[sq('e4')]).toBeGreaterThan(u.state.ply); });
   it('깃털: 상대의 물건 하나를 가져온다', () => { const u = use(put(base, [FEATHER, ICE], [HAMMER, NEEDLE]), 0, 1)!; expect(u.state.bag).toEqual([[ICE, NEEDLE], [HAMMER]]); expect(targets(put(base, [FEATHER]), 0)).toEqual([]); });
+  it('성냥은 더 나오지 않고, 옛 저장에 든 것은 다른 물건이 된다', () => {
+    for (let k = 0; k < 200; k++) expect(draw(() => k / 200)).not.toBe(MATCH); const s = deal(initial(), Math.random); s.bag = [[MATCH, ICE, HAMMER], [MATCH]]; s.last = [MATCH, ICE]; const l = load(save(s))!; expect(l.bag).toEqual([[LIQUOR, ICE, HAMMER], [ICE]]); expect(l.last).toEqual([0, ICE]);
+  });
   it('성냥: 비친 수를 그대로 두고, 불가능해지거나 킹을 잡을 기회가 생기면 다시 생각한다', () => {
     const s = put({ ...base, e7: -R, h2: P }, [MATCH]), t = think(peek(s), LEVELS[3]).move; s.fate = { from: t.from, to: t.to, promo: t.promo ?? 0, king: t.cap !== undefined && s.board[t.cap] === K }; expect(s.fate.king).toBe(true); const a = go(s, 'e1f1').state; expect(fateMove(a)).toBeNull();
     const q = put({ ...base, h8: -R }); q.fate = { from: sq('h8'), to: sq('f8'), promo: 0, king: false }; const b = go(q, 'a2a3').state; expect(fateMove(b)?.to).toBe(sq('f8')); expect(decide(b, LEVELS[4]).move?.to).toBe(sq('f8')); const f = put({ ...base, h8: -R, h7: 0, g6: -B }); f.board[sq('h7')] = 0; f.fate = { from: sq('h8'), to: sq('f8'), promo: 0, king: false }; const c = go(f, 'e1e2').state; expect(fateMove(c)?.to).toBe(sq('f8')); const d = clone(f); d.board[sq('b4')] = -B; d.board[sq('d2')] = P; const e = go(d, 'd2d3').state; expect(fateMove(e)).toBeNull(); expect(decide(e, LEVELS[0]).move?.to).toBe(sq('e1'));

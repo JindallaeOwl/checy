@@ -7,7 +7,7 @@ import type { GestureName } from '../king/gesture';
 type View = 'game' | 'front' | 'side' | 'top' | 'hand';
 const POSES: [GestureName | null, string][] = [[null, '기본 자세'], ['invite', '두라고 손짓'], ['crystal', '결정 띄우기'], ['table', '두 손 얹기'], ['pray', '합장'], ['halt', '멈춰 세우기'], ['clap', '느린 박수']];
 const MEN: [number, string][] = [[P, '폰'], [N, '나이트'], [B, '비숍'], [R, '룩'], [Q, '퀸'], [K, '킹']], PREY: [number, string][] = [[0, '빈칸'], [P, '폰'], [Q, '퀸'], [K, '킹']];
-const ITEMS = ['모래시계', '망치', '성냥', '얼음 조각', '실과 바늘', '독한 술', '거울', '까마귀 깃털'], SPEEDS = [1, 0.5, 0.25, 0.1];
+const ITEMS: [number, string][] = [[1, '모래시계'], [2, '망치'], [4, '얼음 조각'], [5, '실과 바늘'], [6, '독한 술'], [7, '거울'], [8, '까마귀 깃털']], SPEEDS = [1, 0.5, 0.25, 0.1];
 const VIEWS: [View, string][] = [['game', '게임 그대로'], ['front', '정면'], ['side', '옆'], ['top', '위'], ['hand', '손 가까이']];
 /** 보는 곳, 돌린 각도, 올려다본 각도, 거리 */
 const EYES: Record<Exclude<View, 'game'>, [THREE.Vector3, number, number, number]> = { front: [new THREE.Vector3(0, 0.36, -0.60), 0, 0.10, 1.75], side: [new THREE.Vector3(0, 0.30, -0.56), -1.45, 0.12, 1.65], top: [new THREE.Vector3(0, 0.05, -0.42), 0, 1.35, 1.45], hand: [new THREE.Vector3(), -0.35, 0.42, 0.62] };
@@ -66,7 +66,7 @@ export class Dev {
     this.head('기물이 갈 곳'); this.row(PREY.map(([p, t]) => [t, () => { this.prey = p; }, () => this.prey === p]));
     this.head('기물'); const who = () => (this.side < 0 ? '왕' : '나'), prey = () => (this.prey ? PREY.find((p) => p[0] === this.prey)![1] + ' 잡기' : '옮기기'); this.row(MEN.map(([p, t]) => [t, () => { const side = this.side, on = this.prey; this.run(`${who()}: ${t}, ${prey()}`, () => this.move(duel(side, p, on))); }]));
     this.row([['캐슬링', () => { const side = this.side; this.run(`${who()}: 캐슬링`, () => this.move(special(side, 'castle'))); }], ['승격', () => { const side = this.side; this.run(`${who()}: 승격`, () => this.move(special(side, 'promo'))); }]]);
-    this.head('물건'); this.row(ITEMS.map((t, i) => [t, () => { const side = this.side; this.run(`${who()}: ${t}`, () => { const u = using(side, i + 1); this.game.lab(u.s); this.game.demoUse(u.to); }); }]));
+    this.head('물건'); this.row(ITEMS.map(([k, t]) => [t, () => { const side = this.side; this.run(`${who()}: ${t}`, () => { const u = using(side, k); this.game.lab(u.s); this.game.demoUse(u.to); }); }]));
     this.head('산길 장면'); this.row(([['loot', '보상'], ['road', '산이 솟음'], ['forge', '모루'], ['altar', '돌그릇'], ['fire', '모닥불'], ['stranger', '등불'], ['duel', '대국 앞'], ['elite', '강적 앞'], ['summit', '정상 앞']] as const).map(([k, t]) => [t, () => this.run('산길: ' + t, () => this.game.labClimb(k))]));
     this.head('연출'); this.row([['킹이 위협받음', () => this.run('킹이 위협받음', () => this.game.lab(threat()))], ['보드 무너짐', () => this.run('보드 무너짐', () => this.move(fall()))], ['이겼을 때', () => this.run('이겼을 때', () => this.move(duel(1, R, K)))], ['졌을 때', () => this.run('졌을 때', () => this.move(duel(-1, R, K)))]]);
   }

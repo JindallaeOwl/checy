@@ -1,6 +1,6 @@
 import { BAG, clone, endTurn, K, me01, moves, N, P, type Side, type State } from './chess';
-/** 탁자 위의 물건 여덟 가지. 화면을 모른다. */
-export const HOURGLASS = 1, HAMMER = 2, MATCH = 3, ICE = 4, NEEDLE = 5, LIQUOR = 6, MIRROR = 7, FEATHER = 8, KINDS = [1, 2, 3, 4, 5, 6, 7, 8];
+/** 탁자 위의 물건. 화면을 모른다. 성냥은 이제 나오지 않는다(KINDS 에서 뺐다). 불을 긋는 동작은 다른 데 쓸 수 있게 남겨 둔다 */
+export const HOURGLASS = 1, HAMMER = 2, MATCH = 3, ICE = 4, NEEDLE = 5, LIQUOR = 6, MIRROR = 7, FEATHER = 8, KINDS = [1, 2, 4, 5, 6, 7, 8];
 export const PER_TURN = 2, MAX_EXTRA = 2;
 /** 대상이 무엇인가: 없음, 보드의 칸, 상대의 물건(자리 번호) */
 export type Aim = 'none' | 'square' | 'thing';
@@ -27,7 +27,7 @@ export function use(s0: State, slot: number, at = -1): Used | null {
   switch (as) { case HOURGLASS: s.extra++; break; case HAMMER: s.hole[at] = s.ply + 4; break; case ICE: s.ice[at] = s.ply + 2; break; case NEEDLE: { s.board[at] = s.turn * P; s.dead[i]--; const g = s.gone[i].findIndex((q) => (q & 7) === P); if (g >= 0) s.mark[at] = s.gone[i].splice(g, 1)[0] >> 3; break; } case LIQUOR: s.wild = at; break; case FEATHER: got = s.bag[1 - i].splice(at, 1)[0]; if (s.bag[i].length < BAG) s.bag[i].push(got); break; }
   return { state: s, kind, as, got };
 }
-export const draw = (rnd: () => number) => KINDS[Math.min(7, (rnd() * 8) | 0)];
+export const draw = (rnd: () => number) => KINDS[Math.min(KINDS.length - 1, (rnd() * KINDS.length) | 0)];
 /** 판을 시작할 때 양쪽에 서로 다른 물건 둘씩 */
 export function deal(s: State, rnd: () => number, n = 2) { for (const i of [0, 1] as const) { s.bag[i] = []; while (s.bag[i].length < n) { const k = draw(rnd); if (!s.bag[i].includes(k) && !(k === MIRROR && !s.bag[i].length)) s.bag[i].push(k); } } return s; }
 /** 불빛에 비친 수를 아직 그대로 둘 수 있는가. 킹을 잡을 기회가 새로 생겼으면 다시 생각한다 */
